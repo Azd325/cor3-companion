@@ -22,6 +22,7 @@ and uses it as the release notes. Leave out headings that have nothing under the
 - **Fewer switches.** ICE WALL Break, the protocol solver and daily ops are now one helper, **Minigame solvers**
   (Alt+H). Alt+P and Alt+D are free again. They now only run while a minigame is on screen, and the game's data is
   read once for all helpers, so the extension does less work in the background.
+- **System Log Integrity:** the error-button outlines follow the fixed button order, so they keep working if the game later translates these labels.
 
 ### Fixed
 
