@@ -85,7 +85,8 @@ button. Do a step and the tracker ticks it off for you and shows **2/3 done**:
 Ticks marked **✓ auto** were done by the tracker; you can still tick or untick any step yourself. The job turns
 green with **READY** once the game says you can hand it in.
 
-Every market you open remembers when its jobs reset, so you don't have to open each one to check. The panel
+Open each market once and the tracker knows its job resets from then on, since every market resets on a fixed
+cycle. The panel
 lists them all, servers with a market get a **SOYUZ market** tag, and on the network map their name gets a purple
 outline. Hover it to see when that market's jobs reset.
 

@@ -34,8 +34,17 @@
   // Every market you've opened: id -> { id, name, resetAt, seenAt }.
   if (!state.markets) state.markets = {};
   let lastMarket = null, pendingReset = null;
+  // Markets reset their jobs on a fixed cycle. The cycle is learned from two
+  // reset times of the same market; until then the known cycles are used:
+  // HOME 6h, USOL 8h, SOYUZ 10h, D4RK 12h.
+  const H = 3600e3;
+  const KNOWN_CYCLES = [[/home/i, 6 * H], [/usol/i, 8 * H], [/soyuz/i, 10 * H], [/d4rk|dark/i, 12 * H]];
   function setReset(id, at) {
     const m = (state.markets[id] = { ...state.markets[id], id });
+    const diff = toMs(at) - toMs(m.resetAt);
+    // A gap that isn't a whole number of the cycle we have means that cycle is wrong.
+    const cur = cycleOf(m);
+    if (diff >= H && diff <= 24 * H && (!cur || Math.min(diff % cur, cur - (diff % cur)) > 60e3)) m.cycle = diff;
     m.resetAt = at;
     m.seenAt = Date.now();
   }
@@ -43,14 +52,31 @@
   const marketServer = (id) => Object.values(state.servers).find((s) => s.marketId != null && String(s.marketId) === id) || null;
   const marketOf = (s) => (s && s.marketId != null ? state.markets[String(s.marketId)] || { id: String(s.marketId) } : null);
   const marketName = (m) => m.name || marketServer(m.id)?.serverName || "Market";
-  // Job resets of every market you've opened, soonest first. A market whose
-  // reset time has passed has new jobs you haven't seen yet ("fresh").
+  const cycleOf = (m) => m.cycle || KNOWN_CYCLES.find(([re]) => re.test(`${m.name || ""} ${marketServer(m.id)?.serverName || ""}`))?.[1] || 0;
+  // A market's next job reset, counted forward by its cycle from the last
+  // reset time the game sent: { at (ms, or null when unknown), fresh }.
+  // "fresh" means it has reset since you last opened it, so it has new jobs.
+  function nextReset(m) {
+    let at = toMs(m.resetAt);
+    if (!(at > 0)) return { at: null, fresh: false };
+    const now = Date.now(), fresh = at <= now, cyc = cycleOf(m);
+    if (fresh && cyc) at += Math.ceil((now - at + 1) / cyc) * cyc;
+    return { at: at > now ? at : null, fresh, since: fresh ? now - toMs(m.resetAt) : 0 };
+  }
+  // Job resets of every market you've opened: markets with new jobs first,
+  // then by the next reset.
   function resets() {
     return Object.values(state.markets).filter((m) => m.resetAt).map((m) => {
-      const ms = toMs(m.resetAt) - Date.now();
+      const n = nextReset(m);
       const s = marketServer(m.id);
-      return { id: m.id, name: marketName(m), server: s?.serverName || "", fresh: !(ms > 0), ms, left: shortLeft(m.resetAt) };
+      return { id: m.id, name: marketName(m), server: s?.serverName || "", fresh: n.fresh, since: n.since,
+               ms: n.at ? n.at - Date.now() : Infinity, left: n.at ? shortLeft(n.at) : null };
     }).sort((a, b) => (b.fresh - a.fresh) || a.ms - b.ms);
+  }
+  // "new jobs", "2h 10m", or "new jobs, next 2h 10m".
+  function resetText(m) {
+    const n = nextReset(m), left = n.at ? shortLeft(n.at) : null;
+    return n.fresh ? `new jobs${left ? `, next reset in ${left}` : ""}` : left ? `jobs reset in ${left}` : "";
   }
   window.__cor3JobTracker.resets = resets;
 
@@ -601,9 +627,8 @@
 
   // "SOYUZ market" on a server that has a market, with its next job reset.
   function marketTag(m) {
-    const left = m.resetAt ? shortLeft(m.resetAt) : null;
     const tip = !m.resetAt ? "Has a market; open it once to learn when its jobs reset"
-      : left ? `Has a market; its jobs reset in ${left}` : "Has a market with new jobs since you last opened it";
+      : `Has a market: ${resetText(m) || "open it to see when its jobs reset"}`;
     return `<span class="badge mk" title="${esc(tip)}">${esc(marketName(m))} market</span>`;
   }
 
@@ -673,7 +698,7 @@
       const when = m?.at ? new Date(m.at).toTimeString().slice(0, 5) : "";
       const rs = resets();
       const reset = rs.length
-        ? `Job resets: ${rs.map((r) => `<span title="${esc(r.server)}">${esc(r.name)}</span> ${r.fresh ? `<span class="new">new jobs</span>` : r.left}`).join(" &middot; ")}.<br>`
+        ? `Job resets: ${rs.map((r) => `<span title="${esc(r.server)}">${esc(r.name)}</span> ${r.fresh ? `<span class="new">new jobs</span>${r.left ? ` (next ${r.left})` : ""}` : r.left || "?"}`).join(" &middot; ")}.<br>`
         : shortLeft(m?.resetAt) ? `Jobs reset in ${shortLeft(m.resetAt)}.<br>` : "";
       html += `<div class="empty">${m?.at ? `Market (${when}): ${m.offers ?? "?"} offers, ${m.taken ?? "?"} taken.<br>` : ""}${reset}${seen} servers known from the network map.</div></div>`;
     }
@@ -1066,8 +1091,8 @@
     const tips = new Map();
     for (const s of list) {
       const m = marketOf(s);
-      const left = m.resetAt ? shortLeft(m.resetAt) : null;
-      const tip = `${marketName(m)} market` + (!m.resetAt ? "" : left ? `, jobs reset in ${left}` : ", new jobs since you last opened it");
+      const text = m.resetAt ? resetText(m) : "";
+      const tip = `${marketName(m)} market` + (text ? `: ${text}` : "");
       for (const name of [s.serverName, s.serverIp]) if (name && !name.includes("'")) tips.set(name, tip);
     }
     if (tips.size) {

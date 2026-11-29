@@ -149,10 +149,10 @@
     // Job resets of every market you've opened, one per line, for hovering.
     const rs = j ? j.resets : [];
     const resetTip = rs.length ? "\nJob resets:\n" + rs.map((r) =>
-      `${r.name}${r.server && r.server !== r.name ? ` (${r.server})` : ""}: ${r.fresh ? "new jobs" : r.left}`).join("\n") : "";
+      `${r.name}${r.server && r.server !== r.name ? ` (${r.server})` : ""}: ${r.fresh ? `new jobs${r.left ? `, next ${r.left}` : ""}` : r.left || "?"}`).join("\n") : "";
     // Markets with new jobs; one you haven't opened for a day stops showing here.
-    const fresh = rs.filter((r) => r.fresh && r.ms > -24 * 3600e3);
-    const upcoming = rs.find((r) => !r.fresh);
+    const fresh = rs.filter((r) => r.fresh && r.since < 24 * 3600e3);
+    const upcoming = rs.filter((r) => r.left).sort((a, b) => a.ms - b.ms)[0];
     if (j && j.taken) {
       let txt = `Jobs ${j.taken}`;
       if (j.ready) txt += ` &middot; <span class="ok">${j.ready} READY</span>`;

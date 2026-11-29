@@ -69,3 +69,23 @@ test("map servers link to their market by marketId", () => {
   assert.equal(r.name, "SRM7-M"); // no market name yet: falls back to the server's name
   assert.equal(jt.state.servers["10.0.0.9"].marketId, "m1");
 });
+
+test("a passed reset is counted forward by the market's cycle", () => {
+  const { feed, jt } = loadJobs();
+  feed(ev("get.options", { market: { id: "h", marketName: "HOME" } }));
+  // Last seen reset was 7h ago; HOME resets every 6h, so the next is in 5h.
+  feed(ev("get.jobs", { jobs: [], nextJobsResetAt: iso(-7 * 3600e3) }));
+  const [r] = jt.resets();
+  assert.equal(r.fresh, true);
+  assert.ok(Math.abs(r.ms - 5 * 3600e3) < 5000);
+});
+
+test("the cycle is learned from two reset times", () => {
+  const { feed, jt } = loadJobs();
+  feed(ev("get.options", { market: { id: "x", marketName: "NEWMARKET" } }));
+  feed(ev("get.jobs", { jobs: [], nextJobsResetAt: iso(-9 * 3600e3) }));
+  feed(ev("get.options", { market: { id: "x", marketName: "NEWMARKET" } }));
+  feed(ev("get.jobs", { jobs: [], nextJobsResetAt: iso(-2 * 3600e3) }));
+  const [r] = jt.resets();
+  assert.ok(Math.abs(r.ms - 5 * 3600e3) < 5000); // 7h cycle: -2h + 7h
+});
