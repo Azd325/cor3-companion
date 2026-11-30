@@ -87,8 +87,9 @@ green with **READY** once the game says you can hand it in.
 
 Open each market once and the tracker knows its job resets from then on, since every market resets on a fixed
 cycle. The panel
-lists them all, servers with a market get a **SOYUZ market** tag, and on the network map their name gets a purple
-outline. Hover it to see when that market's jobs reset.
+lists them all, servers with a market get a **SOYUZ market** tag. On the network map, the corners around a server's icon turn
+purple when it has a market and yellow when one of your active jobs needs it. Hover the icon to see when that
+market's jobs reset and which job needs the server.
 
 On the market, every job card gets a green ✓ when you can do the job now or a red ✗ with the reason, such as a
 server your HACK can't beat or a file no installed program can decrypt.
