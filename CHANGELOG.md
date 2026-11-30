@@ -10,6 +10,16 @@ and uses it as the release notes. Leave out headings that have nothing under the
 
 ## Unreleased
 
+### New
+
+- **Job resets for every market.** Open each market once and the companion keeps counting its fixed reset cycle, so
+  you never have to open it again to check. The top bar shows the next reset (**Jobs reset SOYUZ 1h 05m**), or **New jobs SOYUZ** once a market has reset since you last opened it.
+  Hover for all of them. The job panel lists them too.
+- **Market and job servers stand out on the network map.** The corners around a server's icon turn purple when
+  it has a market and yellow when one of your active jobs needs it (top purple, bottom yellow when it's both).
+  Hover the icon to see the market's next job reset and the job. In the job panel, market servers get a
+  **SOYUZ market** tag.
+
 ### Fixed
 
 - The job tracker compares your DECRYPT power with the file's crypt rate, so a file you can't decrypt yet shows

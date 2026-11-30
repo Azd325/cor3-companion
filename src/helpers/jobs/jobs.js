@@ -22,7 +22,7 @@
   const STORE_KEY = "cor3-job-tracker";
   const state = load(STORE_KEY, { jobs: {}, servers: {}, checks: {}, auto: {}, panel: { x: 20, y: 80, open: true, min: false } });
   // Raw copies of the last job lists, for checking in the console (window.__cor3JobTracker).
-  const debug = { lastJobs: null, lastRecentJobs: null };
+  const debug = { lastJobs: null, lastRecentJobs: null, market: [] };
   // The market's current offers by id, for checking each job card.
   const offers = new Map();
   if (!state.auto) state.auto = {};
@@ -30,6 +30,55 @@
   // Kept in localStorage, so the panel and the top bar show your jobs as soon
   // as the game opens again; the game's next job list replaces them.
   const save = () => saveSoon(STORE_KEY, state);
+
+  // Every market you've opened: id -> { id, name, resetAt, seenAt }.
+  if (!state.markets) state.markets = {};
+  let lastMarket = null, pendingReset = null;
+  // Markets reset their jobs on a fixed cycle. The cycle is learned from two
+  // reset times of the same market; until then the known cycles are used:
+  // HOME 6h, USOL 8h, SOYUZ 10h, D4RK 12h.
+  const H = 3600e3;
+  const KNOWN_CYCLES = [[/home/i, 6 * H], [/usol/i, 8 * H], [/soyuz/i, 10 * H], [/d4rk|dark/i, 12 * H]];
+  function setReset(id, at) {
+    const m = (state.markets[id] = { ...state.markets[id], id });
+    const diff = toMs(at) - toMs(m.resetAt);
+    // A gap that isn't a whole number of the cycle we have means that cycle is wrong.
+    const cur = cycleOf(m);
+    if (diff >= H && diff <= 24 * H && (!cur || Math.min(diff % cur, cur - (diff % cur)) > 60e3)) m.cycle = diff;
+    m.resetAt = at;
+    m.seenAt = Date.now();
+  }
+  // The server a market sits on (servers on the network map carry its id).
+  const marketServer = (id) => Object.values(state.servers).find((s) => s.marketId != null && String(s.marketId) === id) || null;
+  const marketOf = (s) => (s && s.marketId != null ? state.markets[String(s.marketId)] || { id: String(s.marketId) } : null);
+  const marketName = (m) => m.name || marketServer(m.id)?.serverName || "Market";
+  const cycleOf = (m) => m.cycle || KNOWN_CYCLES.find(([re]) => re.test(`${m.name || ""} ${marketServer(m.id)?.serverName || ""}`))?.[1] || 0;
+  // A market's next job reset, counted forward by its cycle from the last
+  // reset time the game sent: { at (ms, or null when unknown), fresh }.
+  // "fresh" means it has reset since you last opened it, so it has new jobs.
+  function nextReset(m) {
+    let at = toMs(m.resetAt);
+    if (!(at > 0)) return { at: null, fresh: false };
+    const now = Date.now(), fresh = at <= now, cyc = cycleOf(m);
+    if (fresh && cyc) at += Math.ceil((now - at + 1) / cyc) * cyc;
+    return { at: at > now ? at : null, fresh, since: fresh ? now - toMs(m.resetAt) : 0 };
+  }
+  // Job resets of every market you've opened: markets with new jobs first,
+  // then by the next reset.
+  function resets() {
+    return Object.values(state.markets).filter((m) => m.resetAt).map((m) => {
+      const n = nextReset(m);
+      const s = marketServer(m.id);
+      return { id: m.id, name: marketName(m), server: s?.serverName || "", fresh: n.fresh, since: n.since,
+               ms: n.at ? n.at - Date.now() : Infinity, left: n.at ? shortLeft(n.at) : null };
+    }).sort((a, b) => (b.fresh - a.fresh) || a.ms - b.ms);
+  }
+  // "new jobs", "2h 10m", or "new jobs, next 2h 10m".
+  function resetText(m) {
+    const n = nextReset(m), left = n.at ? shortLeft(n.at) : null;
+    return n.fresh ? `new jobs${left ? `, next reset in ${left}` : ""}` : left ? `jobs reset in ${left}` : "";
+  }
+  window.__cor3JobTracker.resets = resets;
 
   const isJob = (o) => o && typeof o === "object" && ["TAKEN", "COMPLETED", "FAILED"].includes(o.status) &&
     ("conditions" in o || "relatedServers" in o) && o.id != null;
@@ -49,6 +98,12 @@
     const d = node.data && typeof node.data === "object" && !Array.isArray(node.data) ? node.data : null;
     // What the game says a file needs to decrypt (file analysis, failed decrypt).
     if (noteNeed(d) || noteNeed(node)) changed = true;
+    // The last market replies, to check in the console (__cor3JobTracker.debug.market).
+    if (action && d && (d.market || "nextJobsResetAt" in d || node.event?.name === "market")) {
+      debug.market.push({ t: new Date().toTimeString().slice(0, 8), name: node.event?.name, action, keys: Object.keys(d).join(","),
+        marketId: d.market?.id ?? d.marketId ?? null, marketName: d.market?.marketName ?? null, reset: d.nextJobsResetAt ?? null });
+      if (debug.market.length > 30) debug.market.shift();
+    }
     if (action && action.startsWith("job.") && d) check("jobs", "job updates", d.jobId != null, shape(d));
     if (action && d && d.jobId != null) {
       const id = String(d.jobId);
@@ -78,9 +133,25 @@
         changed = true;
       }
     }
+    // Which market a reply is about: the market's own info (its id and
+    // name) comes with the options reply; its job list doesn't say, so it
+    // goes to the market whose info came in just before or just after it.
+    if (d && d.market && typeof d.market === "object" && d.market.id != null) {
+      const id = String(d.market.id);
+      const m = (state.markets[id] = { ...state.markets[id], id });
+      if (d.market.marketName) m.name = d.market.marketName;
+      lastMarket = { id, t: Date.now() };
+      if (pendingReset && Date.now() - pendingReset.t < 5000) { setReset(id, pendingReset.at); pendingReset = null; }
+      changed = true;
+    }
     // When the market's jobs reset next.
     if (node.nextJobsResetAt && toMs(node.nextJobsResetAt) > 0) {
       state.market = { ...(state.market || {}), resetAt: node.nextJobsResetAt };
+      const own = node.market?.id ?? node.marketId ??
+        (Array.isArray(node.jobs) ? node.jobs.find((j) => j && j.marketId != null)?.marketId : null);
+      const id = own != null ? String(own) : lastMarket && Date.now() - lastMarket.t < 5000 ? lastMarket.id : null;
+      if (id) setReset(id, node.nextJobsResetAt);
+      else pendingReset = { at: node.nextJobsResetAt, t: Date.now() };
       changed = true;
     }
     // The network map's links between servers, for working out routes.
@@ -139,7 +210,7 @@
         _seen: Date.now(),
       };
       // Network map extras; smaller server objects in other events leave them out.
-      for (const k of ["maintenanceEndsAt", "timeUntilMaintenance", "serverDefenceRate", "serverTypeName"]) {
+      for (const k of ["maintenanceEndsAt", "timeUntilMaintenance", "serverDefenceRate", "serverTypeName", "marketId"]) {
         s[k] = k in node ? node[k] : old[k];
       }
       if (!s.isInMaintenance && "isInMaintenance" in node) s.maintenanceEndsAt = null;
@@ -199,6 +270,9 @@
     .srv .ip { flex: 1 1 150px; word-break: break-all; }
     .route { color: #7f9aa3; font-size: 10px; margin: 0 0 2px 8px; word-break: break-all; }
     .route .hop { color: #ffa040; }
+    .badge.mk { background: #2a2147; color: #c3b2ff; }
+    .new { color: #5df0a0; }
+    .route .mk { color: #c3b2ff; }
     .empty { color: #7f9aa3; padding: 8px 0; }
     .desc { color: #9fb6bd; margin-top: 2px; }
   `;
@@ -549,7 +623,8 @@
   function routeLine(route) {
     return route.map((ip, i) => {
       const s = state.servers[ip] || {};
-      const name = esc(i === 0 ? "Home" : s.serverName || ip);
+      const mk = i && i < route.length - 1 && marketOf(s);
+      const name = esc(i === 0 ? "Home" : s.serverName || ip) + (mk ? ` <span class="mk">(${esc(marketName(mk))} market)</span>` : "");
       return i && i < route.length - 1 && !s.isAccessible ? `<span class="hop">${name}</span>` : name;
     }).join(" &rarr; ");
   }
@@ -560,8 +635,17 @@
     const s = findServer(rs);
     const r = reach(s);
     if (!s) return `<span class="badge" title="${esc(r.tip)}">${r.text}</span>`;
+    const mk = marketOf(s);
+    const tag = mk ? marketTag(mk) : "";
     const extra = serverInfo(s).map((i) => `<span class="badge ${i.cls}" title="${esc(i.tip)}">${i.text}</span>`).join("");
-    return (r.text ? `<span class="badge ${r.cls}" title="${esc(r.tip)}">${r.text}</span>` : "") + extra;
+    return (r.text ? `<span class="badge ${r.cls}" title="${esc(r.tip)}">${r.text}</span>` : "") + extra + tag;
+  }
+
+  // "SOYUZ market" on a server that has a market, with its next job reset.
+  function marketTag(m) {
+    const tip = !m.resetAt ? "Has a market; open it once to learn when its jobs reset"
+      : `Has a market: ${resetText(m) || "open it to see when its jobs reset"}`;
+    return `<span class="badge mk" title="${esc(tip)}">${esc(marketName(m))} market</span>`;
   }
 
   function render() {
@@ -628,8 +712,11 @@
       const seen = Object.keys(state.servers).length;
       const m = state.market;
       const when = m?.at ? new Date(m.at).toTimeString().slice(0, 5) : "";
-      const reset = shortLeft(m?.resetAt);
-      html += `<div class="empty">${m?.at ? `Market (${when}): ${m.offers ?? "?"} offers, ${m.taken ?? "?"} taken.<br>` : ""}${reset ? `Jobs reset in ${reset}.<br>` : ""}${seen} servers known from the network map.</div></div>`;
+      const rs = resets();
+      const reset = rs.length
+        ? `Job resets: ${rs.map((r) => `<span title="${esc(r.server)}">${esc(r.name)}</span> ${r.fresh ? `<span class="new">new jobs</span>${r.left ? ` (next ${r.left})` : ""}` : r.left || "?"}`).join(" &middot; ")}.<br>`
+        : shortLeft(m?.resetAt) ? `Jobs reset in ${shortLeft(m.resetAt)}.<br>` : "";
+      html += `<div class="empty">${m?.at ? `Market (${when}): ${m.offers ?? "?"} offers, ${m.taken ?? "?"} taken.<br>` : ""}${reset}${seen} servers known from the network map.</div></div>`;
     }
     // Rewriting the panel resets its scroll and can swallow a click, so only
     // write it when something other than the ticking countdowns changed.
@@ -1000,12 +1087,133 @@
     hintBox.style.right = `${Math.max(8, Math.round(window.innerWidth - r.right))}px`;
   }
 
+  // ---------- market and job servers on the network map ----------
+  // Every server on the map has four corner brackets around its icon. We
+  // colour them: purple for a server with a market, yellow for a server one
+  // of your active jobs needs, and top purple / bottom yellow when it's both.
+  // Hovering the icon says which market (and when its jobs reset) and which
+  // job. Only colours and a tooltip are added; the game's layout stays as is.
+  const CORNERS = ["ctl", "ctr", "cbl", "cbr"].map((c) => `.network-map-server-icon-${c}`);
+  const PURPLE = "#a58bff", YELLOW = "#ffc800";
+  // The game draws its corners in its own way, so we lay our own coloured
+  // bracket over each one (a small span inside the corner box). The corners
+  // only slide out when you hover a server (or it's selected); on a marked
+  // server we keep them out, at the spot the game's hover moves them to.
+  const SIDES = { ctl: "top left", ctr: "top right", cbl: "bottom left", cbr: "bottom right" };
+  const MAP_CSS = `
+    .cor3-map-corner { position: absolute; inset: -1px; pointer-events: none; box-sizing: border-box;
+      border: 0 solid var(--cor3-c); filter: drop-shadow(0 0 3px var(--cor3-c)); }
+    .cor3-map-corner.top { border-top-width: 2px; } .cor3-map-corner.bottom { border-bottom-width: 2px; }
+    .cor3-map-corner.left { border-left-width: 2px; } .cor3-map-corner.right { border-right-width: 2px; }
+    .cor3-map-corner.market { --cor3-c: ${PURPLE}; } .cor3-map-corner.job { --cor3-c: ${YELLOW}; }
+    [data-cor3-map] > .network-map-server-icon-ctl { transform: translate(-10px, -10px) !important; }
+    [data-cor3-map] > .network-map-server-icon-ctr { transform: translate(10px, -10px) !important; }
+    [data-cor3-map] > .network-map-server-icon-cbl { transform: translate(-10px, 10px) !important; }
+    [data-cor3-map] > .network-map-server-icon-cbr { transform: translate(10px, 10px) !important; }
+    [data-cor3-map] > [class^="network-map-server-icon-c"] { opacity: 1 !important; visibility: visible !important; }
+    .cor3-map-corner.own { inset: auto; width: 14px; height: 14px; }
+    .cor3-map-corner.own.ctl { top: -6px; left: -6px; } .cor3-map-corner.own.ctr { top: -6px; right: -6px; }
+    .cor3-map-corner.own.cbl { bottom: -6px; left: -6px; } .cor3-map-corner.own.cbr { bottom: -6px; right: -6px; }`;
+  const MAP_STYLE_ID = "cor3-jt-map-style";
+  // Our bracket inside one corner box, or none.
+  function setCorner(box, side, kind) {
+    let c = box.querySelector(":scope > .cor3-map-corner");
+    if (!kind) { if (c) c.remove(); return; }
+    if (!c) {
+      if (getComputedStyle(box).position === "static") box.style.position = "relative";
+      c = document.createElement("span");
+      box.appendChild(c);
+    }
+    const cls = `cor3-map-corner ${SIDES[side]} ${kind}`;
+    if (c.className !== cls) c.className = cls;
+  }
+
+  // The icon above a server's name box on the map: the name box's previous
+  // sibling, holding the icon's picture.
+  function iconAbove(label) {
+    let el = label;
+    for (let i = 0; el && i < 3; i++, el = el.parentElement) {
+      const prev = el.previousElementSibling;
+      if (prev && prev.querySelector("svg, img") && !prev.textContent.includes(norm(label.textContent))) return prev;
+    }
+    return null;
+  }
+
+  function markMap() {
+    const keep = new Set();
+    const onMap = document.querySelector('[class*="network-map-server"]');
+    // Servers your active jobs still need, and which jobs.
+    const jobsOn = new Map();
+    if (onMap) for (const j of Object.values(state.jobs)) {
+      if (j.status !== "TAKEN" || j.canComplete) continue;
+      for (const rs of j.relatedServers || []) {
+        const key = rs.serverIp || findServer(rs)?.serverIp || rs.serverName;
+        if (key) jobsOn.set(key, [...(jobsOn.get(key) || []), j.name || String(j.id)]);
+      }
+    }
+    // Market and job servers by the name written under their icon.
+    const byName = new Map();
+    if (onMap) for (const s of Object.values(state.servers)) {
+      const m = marketOf(s);
+      const jobs = jobsOn.get(s.serverIp) || jobsOn.get(s.serverName) || [];
+      if ((!m && !jobs.length) || !s.serverName || s.serverName.includes("'")) continue;
+      const lines = [];
+      if (m) lines.push(`${marketName(m)} market: ${m.resetAt ? resetText(m) : "open it once to see when its jobs reset"}`);
+      for (const n of jobs) lines.push(`Job: ${n}`);
+      byName.set(s.serverName.toLowerCase(), { kind: m && jobs.length ? "both" : m ? "market" : "job", tip: lines.join("\n") });
+    }
+    if (byName.size) {
+      if (!document.getElementById(MAP_STYLE_ID)) {
+        const st = document.createElement("style");
+        st.id = MAP_STYLE_ID; st.textContent = MAP_CSS;
+        (document.head || document.documentElement).appendChild(st);
+      }
+      const lower = "translate(normalize-space(), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz')";
+      const test = [...byName.keys()].map((n) => `${lower}='${n}'`).join(" or ");
+      const found = document.evaluate(`//body//text()[${test}]`, document, null, XPathResult.ORDERED_NODE_SNAPSHOT_TYPE, null);
+      for (let i = 0; i < found.snapshotLength; i++) {
+        const label = found.snapshotItem(i).parentElement;
+        const hit = label && byName.get(norm(label.textContent).toLowerCase());
+        if (!hit || label.closest('[id^="cor3-"]')) continue;
+        const icon = iconAbove(label);
+        if (!icon || keep.has(icon)) continue;
+        keep.add(icon);
+        const part = (i) => hit.kind === "both" ? (i < 2 ? "market" : "job") : hit.kind;
+        // The selected server has the game's own corner boxes; colour those.
+        // The others have none, so we draw four corners around the icon.
+        const boxes = ["ctl", "ctr", "cbl", "cbr"].map((side) => icon.querySelector(`:scope > .network-map-server-icon-${side}`));
+        const own = !boxes.some(Boolean);
+        boxes.forEach((box, i) => box && setCorner(box, Object.keys(SIDES)[i], part(i)));
+        for (const c of icon.querySelectorAll(":scope > .cor3-map-corner")) if (!own) c.remove();
+        if (own) {
+          if (getComputedStyle(icon).position === "static") icon.style.position = "relative";
+          Object.keys(SIDES).forEach((side, i) => {
+            let c = icon.querySelector(`:scope > .cor3-map-corner.${side}`);
+            if (!c) { c = document.createElement("span"); icon.appendChild(c); }
+            const cls = `cor3-map-corner own ${side} ${SIDES[side]} ${part(i)}`;
+            if (c.className !== cls) c.className = cls;
+          });
+        }
+        if (!icon.hasAttribute("data-cor3-map")) icon.dataset.cor3MapTitle = icon.title || "";
+        if (icon.getAttribute("data-cor3-map") !== hit.kind) icon.setAttribute("data-cor3-map", hit.kind);
+        if (icon.title !== hit.tip) icon.title = hit.tip;
+      }
+    }
+    for (const el of document.querySelectorAll("[data-cor3-map]")) if (!keep.has(el)) {
+      el.removeAttribute("data-cor3-map");
+      for (const c of el.querySelectorAll(".cor3-map-corner")) c.remove();
+      el.title = el.dataset.cor3MapTitle || "";
+      delete el.dataset.cor3MapTitle;
+    }
+  }
+
   // Countdowns tick once a second; card marks follow the game's page.
   window.__cor3.every(1000, () => {
     if (state.panel.open && !state.panel.min && Object.keys(state.jobs).length) render();
   }, "job tracker");
   window.__cor3.onDom(annotateJobCards, 250);
   window.__cor3.onDom(markTerminal, 300);
+  window.__cor3.onDom(markMap, 400);
   document.addEventListener("DOMContentLoaded", render);
   if (document.readyState !== "loading") render();
 })();
