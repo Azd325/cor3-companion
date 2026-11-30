@@ -10,6 +10,8 @@ and uses it as the release notes. Leave out headings that have nothing under the
 
 ## Unreleased
 
+## 1.4.5 (2026-11-30)
+
 ### New
 
 - **Job resets for every market.** Open each market once and the companion keeps counting its fixed reset cycle, so
