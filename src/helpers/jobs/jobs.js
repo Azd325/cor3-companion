@@ -1089,36 +1089,48 @@
   // job. Only colours and a tooltip are added; the game's layout stays as is.
   const CORNERS = ["ctl", "ctr", "cbl", "cbr"].map((c) => `.network-map-server-icon-${c}`);
   const PURPLE = "#a58bff", YELLOW = "#ffc800";
-  const corner = (sel, c) => `[data-cor3-map] > ${sel} { --cor3-c: ${c}; }`;
-  const MAP_CSS = [
-    `[data-cor3-map] > :is(${CORNERS.join(",")}) { border-color: var(--cor3-c) !important; color: var(--cor3-c) !important;
-      filter: drop-shadow(0 0 2px var(--cor3-c)) drop-shadow(0 0 5px var(--cor3-c)); }`,
-    ...CORNERS.map((sel) => corner(sel, PURPLE)).map((r) => r.replace("[data-cor3-map]", '[data-cor3-map="market"]')),
-    ...CORNERS.map((sel) => corner(sel, YELLOW)).map((r) => r.replace("[data-cor3-map]", '[data-cor3-map="job"]')),
-    ...CORNERS.map((sel, i) => corner(sel, i < 2 ? PURPLE : YELLOW)).map((r) => r.replace("[data-cor3-map]", '[data-cor3-map="both"]')),
-  ].join("\n");
+  // The game draws its corners in its own way, so we lay our own coloured
+  // bracket over each one (a small span inside the corner box).
+  const SIDES = { ctl: "top left", ctr: "top right", cbl: "bottom left", cbr: "bottom right" };
+  const MAP_CSS = `
+    .cor3-map-corner { position: absolute; inset: -1px; pointer-events: none; box-sizing: border-box;
+      border: 0 solid var(--cor3-c); filter: drop-shadow(0 0 3px var(--cor3-c)); }
+    .cor3-map-corner.top { border-top-width: 2px; } .cor3-map-corner.bottom { border-bottom-width: 2px; }
+    .cor3-map-corner.left { border-left-width: 2px; } .cor3-map-corner.right { border-right-width: 2px; }
+    .cor3-map-corner.market { --cor3-c: ${PURPLE}; } .cor3-map-corner.job { --cor3-c: ${YELLOW}; }`;
   const MAP_STYLE_ID = "cor3-jt-map-style";
   const serverLike = (o) => o && typeof o === "object" && typeof o.serverIp === "string" ? o : null;
 
   // The server behind a map icon: from the game's React props, or else the
   // server whose name is written next to the icon.
   function iconServer(icon) {
-    const p = window.__cor3.findProps(icon, (q) => {
-      if (serverLike(q)) return q;
-      for (const k in q) if (serverLike(q[k])) return q[k];
-      return null;
-    }, 15);
-    if (p) return state.servers[p.serverIp] || p;
+    // The full name is written right next to the icon ("Home Server").
     let el = icon;
-    for (let i = 0; el && i < 4; i++, el = el.parentElement) {
+    for (let i = 0; el && i < 3; i++, el = el.parentElement) {
       if (el.querySelectorAll(CORNERS[0]).length > 1) break; // reached the whole map
       for (const leaf of el.querySelectorAll("span, div")) {
-        if (leaf.childElementCount) continue;
+        if (leaf.childElementCount || leaf.closest(".cor3-map-corner")) continue;
         const s = lookupServer(norm(leaf.textContent));
         if (s) return s;
       }
     }
-    return null;
+    // Else the game's own props, close to the icon only (further up sit
+    // props about other servers, such as your endpoint).
+    const p = window.__cor3.findProps(icon, (q) => serverLike(q) || serverLike(q.server) || serverLike(q.data) || null, 4);
+    return p ? state.servers[p.serverIp] || null : null;
+  }
+
+  // Our bracket inside one corner box, or none.
+  function setCorner(box, side, kind) {
+    let c = box.querySelector(":scope > .cor3-map-corner");
+    if (!kind) { if (c) c.remove(); return; }
+    if (!c) {
+      if (getComputedStyle(box).position === "static") box.style.position = "relative";
+      c = document.createElement("span");
+      box.appendChild(c);
+    }
+    const cls = `cor3-map-corner ${SIDES[side]} ${kind}`;
+    if (c.className !== cls) c.className = cls;
   }
 
   function markMap() {
@@ -1153,6 +1165,10 @@
         for (const n of jobs) lines.push(`Job: ${n}`);
         const tip = lines.join("\n");
         keep.add(icon);
+        ["ctl", "ctr", "cbl", "cbr"].forEach((side, i) => {
+          const box = icon.querySelector(`:scope > .network-map-server-icon-${side}`);
+          if (box) setCorner(box, side, kind === "both" ? (i < 2 ? "market" : "job") : kind);
+        });
         if (!icon.hasAttribute("data-cor3-map")) icon.dataset.cor3MapTitle = icon.title || "";
         if (icon.getAttribute("data-cor3-map") !== kind) icon.setAttribute("data-cor3-map", kind);
         if (icon.title !== tip) icon.title = tip;
@@ -1160,6 +1176,7 @@
     }
     for (const el of document.querySelectorAll("[data-cor3-map]")) if (!keep.has(el)) {
       el.removeAttribute("data-cor3-map");
+      for (const c of el.querySelectorAll(".cor3-map-corner")) c.remove();
       el.title = el.dataset.cor3MapTitle || "";
       delete el.dataset.cor3MapTitle;
     }
