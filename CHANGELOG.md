@@ -12,7 +12,9 @@ and uses it as the release notes. Leave out headings that have nothing under the
 
 ### Fixed
 
-- The job list no longer marks a file to decrypt with a red ✗ just because its name ends in .png or another
+- The job tracker compares your DECRYPT power with the file's crypt rate, so a file you can't decrypt yet shows
+  **DECRYPT 24/29 ✗** instead of a green tick.
+- The job tracker no longer marks a file to decrypt with a red ✗ just because its name ends in .png or another
   plain type. Jobs name the file as it will be once decrypted, while your programs work on its encrypted type,
   so the tracker now only warns when you have no DECRYPT program installed at all.
 
