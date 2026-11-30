@@ -1090,7 +1090,9 @@
   const CORNERS = ["ctl", "ctr", "cbl", "cbr"].map((c) => `.network-map-server-icon-${c}`);
   const PURPLE = "#a58bff", YELLOW = "#ffc800";
   // The game draws its corners in its own way, so we lay our own coloured
-  // bracket over each one (a small span inside the corner box).
+  // bracket over each one (a small span inside the corner box). The corners
+  // only slide out when you hover a server (or it's selected); on a marked
+  // server we keep them out, at the spot the game's hover moves them to.
   const SIDES = { ctl: "top left", ctr: "top right", cbl: "bottom left", cbr: "bottom right" };
   const MAP_CSS = `
     .cor3-map-corner { position: absolute; inset: -1px; pointer-events: none; box-sizing: border-box;
@@ -1098,6 +1100,11 @@
     .cor3-map-corner.top { border-top-width: 2px; } .cor3-map-corner.bottom { border-bottom-width: 2px; }
     .cor3-map-corner.left { border-left-width: 2px; } .cor3-map-corner.right { border-right-width: 2px; }
     .cor3-map-corner.market { --cor3-c: ${PURPLE}; } .cor3-map-corner.job { --cor3-c: ${YELLOW}; }
+    [data-cor3-map] > .network-map-server-icon-ctl { transform: translate(-10px, -10px) !important; }
+    [data-cor3-map] > .network-map-server-icon-ctr { transform: translate(10px, -10px) !important; }
+    [data-cor3-map] > .network-map-server-icon-cbl { transform: translate(-10px, 10px) !important; }
+    [data-cor3-map] > .network-map-server-icon-cbr { transform: translate(10px, 10px) !important; }
+    [data-cor3-map] > [class^="network-map-server-icon-c"] { opacity: 1 !important; visibility: visible !important; }
     .cor3-map-corner.own { inset: auto; width: 14px; height: 14px; }
     .cor3-map-corner.own.ctl { top: -6px; left: -6px; } .cor3-map-corner.own.ctr { top: -6px; right: -6px; }
     .cor3-map-corner.own.cbl { bottom: -6px; left: -6px; } .cor3-map-corner.own.cbr { bottom: -6px; right: -6px; }`;
