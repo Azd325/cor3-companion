@@ -70,7 +70,7 @@ A small panel you can drag anywhere, minimise or hide. For every job you've take
   have to hack in orange. It skips servers in maintenance and servers your HACK power can't beat.
 - **Maintenance** times, and each server's defence against your HACK power (**DEF 50 · HACK 42 ✗**). Only
   programs whose HACK works on that type of server count.
-- **Your DECRYPT power** next to every file you have to decrypt, from programs that can open that file type
+- **Your DECRYPT power** next to every file you have to decrypt, from your installed DECRYPT programs
   (**DECRYPT 18.4/25 ✗**). The power a file needs shows once you've analysed it in the game.
 
 In a server's terminal, the IPs, files and log lines your jobs need get an outline (red to delete, blue to
@@ -92,7 +92,7 @@ purple when it has a market and yellow when one of your active jobs needs it. Ho
 market's jobs reset and which job needs the server.
 
 On the market, every job card gets a green ✓ when you can do the job now or a red ✗ with the reason, such as a
-server your HACK can't beat or a file no installed program can decrypt.
+server your HACK can't beat or a file to decrypt with no DECRYPT program installed.
 
 *Tip:* open the network map and your Loadout once, so the tracker knows the routes and your program strengths.
 

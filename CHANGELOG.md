@@ -20,6 +20,12 @@ and uses it as the release notes. Leave out headings that have nothing under the
   Hover the icon to see the market's next job reset and the job. In the job panel, market servers get a
   **SOYUZ market** tag.
 
+### Fixed
+
+- The job list no longer marks a file to decrypt with a red ✗ just because its name ends in .png or another
+  plain type. Jobs name the file as it will be once decrypted, while your programs work on its encrypted type,
+  so the tracker now only warns when you have no DECRYPT program installed at all.
+
 ## 1.4.4 (2026-11-26)
 
 ### Fixed

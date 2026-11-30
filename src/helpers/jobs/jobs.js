@@ -458,19 +458,29 @@
     return out;
   }
   // Can you decrypt this file now? { ok: true | false | null, text, tip }
+  // The job names the file as it is once decrypted (archive_1.png), while the
+  // file on the server has its encrypted type (archive_1.eb52x, TYPE EB52X),
+  // and that's the type programs list. So a program that doesn't list the
+  // job's extension may still fit: only flag it when no DECRYPT program is
+  // installed at all.
   function decryptCheck(f) {
     const what = f.ext ? `.${f.ext}` : "this file";
-    const power = bestPower("DECRYPT", f.ext, "fileTypes");
+    let power = bestPower("DECRYPT", f.ext, "fileTypes");
     if (power == null) return { ok: null, text: "DECRYPT ?", tip: "open your Loadout so the tracker knows your DECRYPT power" };
-    if (power === 0) {
-      const own = ownedFor("DECRYPT", f.ext, "fileTypes");
-      return { ok: false, text: `DECRYPT ${what} &#10007;`,
-        tip: `no installed program can decrypt ${what}` + (own.length ? `; install ${own.join(" or ")}` : "") };
+    let unsure = "";
+    if (power === 0 && f.ext) {
+      power = bestPower("DECRYPT", "", "fileTypes");
+      unsure = "; the job names the decrypted file, so the tracker can't tell which program fits its encrypted type";
     }
-    if (f.need == null) return { ok: true, text: `DECRYPT ${pw(power)}`, tip: `your DECRYPT power for ${what} is ${pw(power)}; the game hasn't said how much this file needs yet` };
+    if (power === 0) {
+      const own = ownedFor("DECRYPT", "", "fileTypes");
+      return { ok: false, text: `DECRYPT &#10007;`,
+        tip: "no DECRYPT program installed" + (own.length ? `; install ${own.join(" or ")}` : "") };
+    }
+    if (f.need == null) return { ok: true, text: `DECRYPT ${pw(power)}`, tip: `your best DECRYPT power is ${pw(power)}; the game hasn't said how much this file needs yet` + unsure };
     const ok = power >= f.need;
     return { ok, text: `DECRYPT ${pw(power)}/${pw(f.need)} ${ok ? "&#10003;" : "&#10007;"}`,
-      tip: ok ? `your DECRYPT ${pw(power)} beats the ${pw(f.need)} this file needs` : `this file needs DECRYPT ${pw(f.need)}, you have ${pw(power)}` };
+      tip: (ok ? `your DECRYPT ${pw(power)} beats the ${pw(f.need)} this file needs` : `this file needs DECRYPT ${pw(f.need)}, you have ${pw(power)}`) + unsure };
   }
   // Why decrypting blocks this job, or [] when it doesn't.
   const decryptBlockers = (job) => decryptFiles(job).map((f) => [f, decryptCheck(f)])
