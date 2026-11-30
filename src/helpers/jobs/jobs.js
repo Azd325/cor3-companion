@@ -1097,29 +1097,11 @@
       border: 0 solid var(--cor3-c); filter: drop-shadow(0 0 3px var(--cor3-c)); }
     .cor3-map-corner.top { border-top-width: 2px; } .cor3-map-corner.bottom { border-bottom-width: 2px; }
     .cor3-map-corner.left { border-left-width: 2px; } .cor3-map-corner.right { border-right-width: 2px; }
-    .cor3-map-corner.market { --cor3-c: ${PURPLE}; } .cor3-map-corner.job { --cor3-c: ${YELLOW}; }`;
+    .cor3-map-corner.market { --cor3-c: ${PURPLE}; } .cor3-map-corner.job { --cor3-c: ${YELLOW}; }
+    .cor3-map-corner.own { inset: auto; width: 14px; height: 14px; }
+    .cor3-map-corner.own.ctl { top: -6px; left: -6px; } .cor3-map-corner.own.ctr { top: -6px; right: -6px; }
+    .cor3-map-corner.own.cbl { bottom: -6px; left: -6px; } .cor3-map-corner.own.cbr { bottom: -6px; right: -6px; }`;
   const MAP_STYLE_ID = "cor3-jt-map-style";
-  const serverLike = (o) => o && typeof o === "object" && typeof o.serverIp === "string" ? o : null;
-
-  // The server behind a map icon: from the game's React props, or else the
-  // server whose name is written next to the icon.
-  function iconServer(icon) {
-    // The full name is written right next to the icon ("Home Server").
-    let el = icon;
-    for (let i = 0; el && i < 3; i++, el = el.parentElement) {
-      if (el.querySelectorAll(CORNERS[0]).length > 1) break; // reached the whole map
-      for (const leaf of el.querySelectorAll("span, div")) {
-        if (leaf.childElementCount || leaf.closest(".cor3-map-corner")) continue;
-        const s = lookupServer(norm(leaf.textContent));
-        if (s) return s;
-      }
-    }
-    // Else the game's own props, close to the icon only (further up sit
-    // props about other servers, such as your endpoint).
-    const p = window.__cor3.findProps(icon, (q) => serverLike(q) || serverLike(q.server) || serverLike(q.data) || null, 4);
-    return p ? state.servers[p.serverIp] || null : null;
-  }
-
   // Our bracket inside one corner box, or none.
   function setCorner(box, side, kind) {
     let c = box.querySelector(":scope > .cor3-map-corner");
@@ -1133,45 +1115,75 @@
     if (c.className !== cls) c.className = cls;
   }
 
+  // The icon above a server's name box on the map: the name box's previous
+  // sibling, holding the icon's picture.
+  function iconAbove(label) {
+    let el = label;
+    for (let i = 0; el && i < 3; i++, el = el.parentElement) {
+      const prev = el.previousElementSibling;
+      if (prev && prev.querySelector("svg, img") && !prev.textContent.includes(norm(label.textContent))) return prev;
+    }
+    return null;
+  }
+
   function markMap() {
     const keep = new Set();
-    const ctls = document.querySelectorAll(CORNERS[0]);
-    if (ctls.length) {
-      // Servers your active jobs still need, and which jobs.
-      const jobsOn = new Map();
-      for (const j of Object.values(state.jobs)) {
-        if (j.status !== "TAKEN" || j.canComplete) continue;
-        for (const rs of j.relatedServers || []) {
-          const key = rs.serverIp || findServer(rs)?.serverIp || rs.serverName;
-          if (key) jobsOn.set(key, [...(jobsOn.get(key) || []), j.name || String(j.id)]);
-        }
+    const onMap = document.querySelector('[class*="network-map-server"]');
+    // Servers your active jobs still need, and which jobs.
+    const jobsOn = new Map();
+    if (onMap) for (const j of Object.values(state.jobs)) {
+      if (j.status !== "TAKEN" || j.canComplete) continue;
+      for (const rs of j.relatedServers || []) {
+        const key = rs.serverIp || findServer(rs)?.serverIp || rs.serverName;
+        if (key) jobsOn.set(key, [...(jobsOn.get(key) || []), j.name || String(j.id)]);
       }
+    }
+    // Market and job servers by the name written under their icon.
+    const byName = new Map();
+    if (onMap) for (const s of Object.values(state.servers)) {
+      const m = marketOf(s);
+      const jobs = jobsOn.get(s.serverIp) || jobsOn.get(s.serverName) || [];
+      if ((!m && !jobs.length) || !s.serverName || s.serverName.includes("'")) continue;
+      const lines = [];
+      if (m) lines.push(`${marketName(m)} market: ${m.resetAt ? resetText(m) : "open it once to see when its jobs reset"}`);
+      for (const n of jobs) lines.push(`Job: ${n}`);
+      byName.set(s.serverName.toLowerCase(), { kind: m && jobs.length ? "both" : m ? "market" : "job", tip: lines.join("\n") });
+    }
+    if (byName.size) {
       if (!document.getElementById(MAP_STYLE_ID)) {
         const st = document.createElement("style");
         st.id = MAP_STYLE_ID; st.textContent = MAP_CSS;
         (document.head || document.documentElement).appendChild(st);
       }
-      for (const ctl of ctls) {
-        const icon = ctl.parentElement;
-        if (!icon) continue;
-        const s = iconServer(icon);
-        if (!s) continue;
-        const m = marketOf(s);
-        const jobs = jobsOn.get(s.serverIp) || jobsOn.get(s.serverName) || [];
-        if (!m && !jobs.length) continue;
-        const kind = m && jobs.length ? "both" : m ? "market" : "job";
-        const lines = [];
-        if (m) { const t = m.resetAt ? resetText(m) : "open it once to see when its jobs reset"; lines.push(`${marketName(m)} market: ${t}`); }
-        for (const n of jobs) lines.push(`Job: ${n}`);
-        const tip = lines.join("\n");
+      const lower = "translate(normalize-space(), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz')";
+      const test = [...byName.keys()].map((n) => `${lower}='${n}'`).join(" or ");
+      const found = document.evaluate(`//body//text()[${test}]`, document, null, XPathResult.ORDERED_NODE_SNAPSHOT_TYPE, null);
+      for (let i = 0; i < found.snapshotLength; i++) {
+        const label = found.snapshotItem(i).parentElement;
+        const hit = label && byName.get(norm(label.textContent).toLowerCase());
+        if (!hit || label.closest('[id^="cor3-"]')) continue;
+        const icon = iconAbove(label);
+        if (!icon || keep.has(icon)) continue;
         keep.add(icon);
-        ["ctl", "ctr", "cbl", "cbr"].forEach((side, i) => {
-          const box = icon.querySelector(`:scope > .network-map-server-icon-${side}`);
-          if (box) setCorner(box, side, kind === "both" ? (i < 2 ? "market" : "job") : kind);
-        });
+        const part = (i) => hit.kind === "both" ? (i < 2 ? "market" : "job") : hit.kind;
+        // The selected server has the game's own corner boxes; colour those.
+        // The others have none, so we draw four corners around the icon.
+        const boxes = ["ctl", "ctr", "cbl", "cbr"].map((side) => icon.querySelector(`:scope > .network-map-server-icon-${side}`));
+        const own = !boxes.some(Boolean);
+        boxes.forEach((box, i) => box && setCorner(box, Object.keys(SIDES)[i], part(i)));
+        for (const c of icon.querySelectorAll(":scope > .cor3-map-corner")) if (!own) c.remove();
+        if (own) {
+          if (getComputedStyle(icon).position === "static") icon.style.position = "relative";
+          Object.keys(SIDES).forEach((side, i) => {
+            let c = icon.querySelector(`:scope > .cor3-map-corner.${side}`);
+            if (!c) { c = document.createElement("span"); icon.appendChild(c); }
+            const cls = `cor3-map-corner own ${side} ${SIDES[side]} ${part(i)}`;
+            if (c.className !== cls) c.className = cls;
+          });
+        }
         if (!icon.hasAttribute("data-cor3-map")) icon.dataset.cor3MapTitle = icon.title || "";
-        if (icon.getAttribute("data-cor3-map") !== kind) icon.setAttribute("data-cor3-map", kind);
-        if (icon.title !== tip) icon.title = tip;
+        if (icon.getAttribute("data-cor3-map") !== hit.kind) icon.setAttribute("data-cor3-map", hit.kind);
+        if (icon.title !== hit.tip) icon.title = hit.tip;
       }
     }
     for (const el of document.querySelectorAll("[data-cor3-map]")) if (!keep.has(el)) {
