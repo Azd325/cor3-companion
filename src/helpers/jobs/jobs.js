@@ -22,7 +22,7 @@
   const STORE_KEY = "cor3-job-tracker";
   const state = load(STORE_KEY, { jobs: {}, servers: {}, checks: {}, auto: {}, panel: { x: 20, y: 80, open: true, min: false } });
   // Raw copies of the last job lists, for checking in the console (window.__cor3JobTracker).
-  const debug = { lastJobs: null, lastRecentJobs: null };
+  const debug = { lastJobs: null, lastRecentJobs: null, market: [] };
   // The market's current offers by id, for checking each job card.
   const offers = new Map();
   if (!state.auto) state.auto = {};
@@ -98,6 +98,12 @@
     const d = node.data && typeof node.data === "object" && !Array.isArray(node.data) ? node.data : null;
     // What the game says a file needs to decrypt (file analysis, failed decrypt).
     if (noteNeed(d) || noteNeed(node)) changed = true;
+    // The last market replies, to check in the console (__cor3JobTracker.debug.market).
+    if (action && d && (d.market || "nextJobsResetAt" in d || node.event?.name === "market")) {
+      debug.market.push({ t: new Date().toTimeString().slice(0, 8), name: node.event?.name, action, keys: Object.keys(d).join(","),
+        marketId: d.market?.id ?? d.marketId ?? null, marketName: d.market?.marketName ?? null, reset: d.nextJobsResetAt ?? null });
+      if (debug.market.length > 30) debug.market.shift();
+    }
     if (action && action.startsWith("job.") && d) check("jobs", "job updates", d.jobId != null, shape(d));
     if (action && d && d.jobId != null) {
       const id = String(d.jobId);
