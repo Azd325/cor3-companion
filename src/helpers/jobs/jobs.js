@@ -22,7 +22,7 @@
   const STORE_KEY = "cor3-job-tracker";
   const state = load(STORE_KEY, { jobs: {}, servers: {}, checks: {}, auto: {}, panel: { x: 20, y: 80, open: true, min: false } });
   // Raw copies of the last job lists, for checking in the console (window.__cor3JobTracker).
-  const debug = { lastJobs: null, lastRecentJobs: null, market: [], lastMap: null };
+  const debug = { lastJobs: null, lastRecentJobs: null, market: [], lastMap: null, maps: [] };
   // The market's current offers by id, for checking each job card.
   const offers = new Map();
   if (!state.auto) state.auto = {};
@@ -153,6 +153,13 @@
       if (id) setReset(id, node.nextJobsResetAt);
       else pendingReset = { at: node.nextJobsResetAt, t: Date.now() };
       changed = true;
+    }
+    // Every reply that lists servers, to check in the console (__cor3JobTracker.debug.maps).
+    if (Array.isArray(node.servers)) {
+      debug.maps.push({ t: new Date().toTimeString().slice(0, 8), keys: Object.keys(node).join(","),
+        servers: node.servers.length, links: Array.isArray(node.connections) ? node.connections.length : null,
+        server: shape(node.servers[0]), link: Array.isArray(node.connections) ? shape(node.connections[0]) : null });
+      if (debug.maps.length > 10) debug.maps.shift();
     }
     // The network map's links between servers, for working out routes.
     if (Array.isArray(node.servers) && Array.isArray(node.connections)) {
