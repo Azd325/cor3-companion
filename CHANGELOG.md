@@ -10,6 +10,11 @@ and uses it as the release notes. Leave out headings that have nothing under the
 
 ## Unreleased
 
+### Fixed
+
+- **ICE WALL Break shows every full match in green.** When two spots both match all glyphs, both are now green
+  with **2 MATCHES · any works** instead of yellow, so you know either one breaks the wall.
+
 ## 1.4.5 (2026-11-30)
 
 ### New
