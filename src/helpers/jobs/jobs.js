@@ -161,27 +161,18 @@
         server: shape(node.servers[0]), link: Array.isArray(node.connections) ? shape(node.connections[0]) : null });
       if (debug.maps.length > 10) debug.maps.shift();
     }
-    // The network map's links between servers, for working out routes.
+    // The network map's links between servers, for working out routes. The
+    // game sends them in their own reply (servers as { id, serverPlace } plus
+    // connections by server id); the server details come in another reply.
     if (Array.isArray(node.servers) && Array.isArray(node.connections)) {
-      check("jobs", "network map", !node.servers.length ||
-        (node.servers.some((s) => s && typeof s.serverIp === "string" && s.id != null) &&
-         (!node.connections.length || node.connections.some((c) => c && "serverA" in c && "serverB" in c))),
-        shape(node.servers[0]));
+      check("jobs", "network map", !node.connections.length ||
+        node.connections.some((c) => c && "serverA" in c && "serverB" in c), shape(node.connections[0]));
       debug.lastMap = { servers: node.servers.slice(0, 5), connections: node.connections.slice(0, 5) };
-      const ip = {};
-      let home = null;
-      for (const s of node.servers) {
-        if (!s || s.id == null || typeof s.serverIp !== "string") continue;
-        ip[s.id] = s.serverIp;
-        ip[s.serverIp] = s.serverIp;
-        if (s.isHome === true || /^home\b/i.test(String(s.serverTypeName || "")) || /^home\b/i.test(String(s.serverName || ""))) home = s.serverIp;
-      }
       const links = [];
       for (const c of node.connections) {
-        if (c && ip[c.serverA] && ip[c.serverB]) links.push([ip[c.serverA], ip[c.serverB]]);
+        if (c && c.serverA != null && c.serverB != null) links.push([String(c.serverA), String(c.serverB)]);
       }
-      // Home isn't needed: routes start from every server you have access to.
-      if (links.length) { state.net = { home, links, at: Date.now() }; changed = true; }
+      if (links.length) { state.net = { ...(state.net || {}), ids: links, at: Date.now() }; delete state.net.links; changed = true; }
     }
     if (Array.isArray(node.jobs)) {
       // Offers in the market's job tab (not taken yet).
@@ -225,6 +216,9 @@
       }
       if (!s.isInMaintenance && "isInMaintenance" in node) s.maintenanceEndsAt = null;
       state.servers[node.serverIp] = s;
+      if (/^home\b/i.test(String(node.serverTypeName || "")) || /^home\b/i.test(String(node.serverName || ""))) {
+        state.net = { ...(state.net || {}), home: node.serverIp };
+      }
       changed = true;
     }
     for (const k in node) {
@@ -563,9 +557,17 @@
     const hack = hackPower(s);
     return hack == null ? null : hack >= def;
   }
+  // Links as server IPs (the game links servers by id).
+  function ipLinks() {
+    const ip = {};
+    for (const s of Object.values(state.servers)) if (s.id != null) ip[String(s.id)] = s.serverIp;
+    const out = [];
+    for (const [a, b] of state.net?.ids || []) if (ip[a] && ip[b]) out.push([ip[a], ip[b]]);
+    return out;
+  }
   function neighbours() {
     const adj = {};
-    for (const [a, b] of state.net?.links || []) {
+    for (const [a, b] of ipLinks()) {
       (adj[a] = adj[a] || []).push(b);
       (adj[b] = adj[b] || []).push(a);
     }
@@ -612,7 +614,7 @@
     if (noHackTool()) return { ok: false, cls: "bad", text: "no HACK tool", tip: noHackTip() };
     const target = canHack(s);
     const hackTip = target == null ? "open your Loadout to compare its defence with your HACK power" : "";
-    if (!state.net?.links?.length || !starts().length) {
+    if (!state.net?.ids?.length || !starts().length) {
       // No links known yet: fall back to what the game says.
       return s.isReachable
         ? { ok: target, cls: "bad", text: "no access", tip: "no access" }
