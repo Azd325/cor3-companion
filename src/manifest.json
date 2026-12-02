@@ -48,6 +48,8 @@
         "shared/toggles.js",
         "shared/msgpack.js",
         "shared/socket.js",
+        "shared/network.js",
+        "shared/markets.js",
         "helpers/jobs/jobs.js",
         "helpers/loadout/loadout.js"
       ],
@@ -63,10 +65,11 @@
         "*://community.cor3.gg/*"
       ],
       "js": [
-        "helpers/icewall/icewall.js",
-        "helpers/protocol/protocol.js",
-        "helpers/dailyops/dailyops.js",
-        "helpers/alerts/alerts.js",
+        "helpers/minigames/minigames.js",
+        "helpers/minigames/icewall.js",
+        "helpers/minigames/protocol.js",
+        "helpers/minigames/dailyops.js",
+        "helpers/jobs/alerts.js",
         "helpers/expeditions/expeditions.js",
         "helpers/inventory/drone.js",
         "helpers/inventory/inventory.js",

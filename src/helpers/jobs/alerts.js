@@ -1,7 +1,7 @@
-// COR3 market reset alerts.
+// Job tracker option: notify on market reset.
 // A browser notification when a market's jobs reset, even with the game in a
-// background tab or closed (the browser just has to be running). The job
-// tracker already counts every opened market's reset cycle forward; this hands
+// background tab or closed (the browser just has to be running). Market
+// resets (shared/markets.js) count every opened market's cycle forward; this hands
 // those times to the extension's background script (shared/background.js,
 // through shared/bridge.js), which sets one repeating alarm per market and
 // shows the notification. Off until you switch it on: the browser asks once
@@ -9,8 +9,8 @@
 (() => {
   "use strict";
   const cor3 = window.__cor3;
-  const tracker = window.__cor3JobTracker;
-  if (!cor3 || !tracker || window.__cor3Alerts) return;
+  const markets = window.__cor3Markets;
+  if (!cor3 || !markets || window.__cor3Alerts) return;
   window.__cor3Alerts = true;
 
   const STORE_KEY = "cor3-reset-alerts";
@@ -21,7 +21,7 @@
   // The reply says whether notifications are allowed.
   let last = "";
   function sync(force) {
-    const list = state.on ? (tracker.schedule?.() || []) : [];
+    const list = state.on ? (markets.schedule()) : [];
     const msg = JSON.stringify({ on: state.on, list });
     if (!force && msg === last) return;
     last = msg;
@@ -38,7 +38,7 @@
       state.on = false;
       save();
       last = "";
-      hint("Allow notifications once: switch Market reset alerts on from the COR3 Companion icon in your browser's toolbar.");
+      hint("Allow notifications once: switch on \"Notify on reset\" under Job tracker, from the COR3 Companion icon in your browser's toolbar.");
     } else if (m.cor3Helper === "alerts-granted") {
       if (!state.on) { state.on = true; save(); }
       sync(true);
@@ -68,6 +68,6 @@
   }
 
   cor3.helper("alerts", () => state.on, (on) => { state.on = on; save(); sync(true); });
-  cor3.on("jobs", () => sync(false));
+  cor3.on("markets", () => sync(false));
   sync(true);
 })();

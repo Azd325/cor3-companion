@@ -1,58 +1,19 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
-const { readFileSync } = require("node:fs");
-const { join } = require("node:path");
-const vm = require("node:vm");
 
-const root = join(__dirname, "..");
-const src = readFileSync(join(root, "src/helpers/jobs/jobs.js"), "utf8");
+const { loadPage } = require("./page.js");
 
+// The job tracker with a loadout whose one DECRYPT program has this power.
 function loadJobs(decryptPower) {
-  let onPacket = null;
-  const noop = () => {};
-  const window = {
-    __cor3: {
-      esc: String,
-      toMs: () => NaN,
-      load: (key, fallback) => fallback,
-      saveSoon: noop,
-      shadowHost: noop,
-      setHTML: noop,
-      check: noop,
-      shape: noop,
-      findProps: noop,
-      onPacket: (fn) => { onPacket = fn; },
-      emit: noop,
-      helper: noop,
-      every: noop,
-      onDom: noop,
-      copyText: noop,
-      color: {},
-    },
-    __cor3Loadout: {
-      state: {
-        loadout: {
-          at: 1,
-          resources: { softwarePower: [{ moduleId: "sw1", abilities: [{ type: "DECRYPT", computedPower: decryptPower }] }] },
-          equippedSoftware: [{ id: "sw1", name: "Decryptor", specs: [{ type: "DECRYPT" }] }],
-          ownedSoftware: [],
-        },
-      },
-    },
-    addEventListener: noop,
-    innerWidth: 1280,
-  };
-  window.window = window;
-  const document = {
-    readyState: "loading",
-    body: null,
-    documentElement: { contains: () => false },
-    addEventListener: noop,
-    querySelectorAll: () => [],
-    getElementById: () => null,
-  };
-  vm.runInNewContext(src, { window, document, console }, { filename: "jobs.js" });
-  return { tracker: window.__cor3JobTracker, onPacket };
+  const { window, feed } = loadPage(["src/shared/network.js", "src/shared/markets.js",
+    "src/helpers/jobs/jobs.js", "src/helpers/loadout/loadout.js"]);
+  feed({ event: { name: "loadout", action: "get" }, data: {
+    resources: { softwarePower: [{ moduleId: "sw1", abilities: [{ type: "DECRYPT", computedPower: decryptPower }] }] },
+    equippedHardware: {},
+    equippedSoftware: [{ id: "sw1", name: "Decryptor", specs: [{ type: "DECRYPT" }] }],
+    ownedSoftware: [],
+  } });
+  return { tracker: window.__cor3JobTracker, onPacket: feed };
 }
 
 function fileAnalysis(name, cryptRate, decryptPower) {

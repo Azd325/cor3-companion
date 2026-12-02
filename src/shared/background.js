@@ -1,4 +1,4 @@
-// Background script: market reset alerts (helpers/alerts).
+// Background script: market reset alerts (helpers/jobs/alerts.js).
 // The game tab hands over the next job reset of every market you've opened
 // (through bridge.js). One alarm per market, repeating on its reset cycle, so
 // it keeps going with the game in a background tab or closed, while the

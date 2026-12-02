@@ -15,6 +15,9 @@
   ul { list-style: none; margin: 0; padding: 4px 0; }
   li { display: flex; gap: 10px; padding: 8px 12px; border-bottom: 1px solid #16262e; }
   li:last-child { border-bottom: none; }
+  li.sub { padding-left: 28px; padding-top: 0; }
+  li.sub .name { font-weight: 400; }
+  li:has(+ li.sub) { border-bottom: none; }
   .txt { flex: 1; }
   .name { color: #e6f6fa; font-weight: 700; }
   .desc { color: #9fb6bd; font-size: 11px; }

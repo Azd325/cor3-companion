@@ -1,115 +1,42 @@
 // COR3 job tracker.
-// Listens (read-only) to the game's websocket, picks out taken jobs and the
-// network-map server list, and shows them in a small floating panel.
+// Listens (read-only) to the game's websocket, picks out your taken jobs, and
+// shows them in a small floating panel with what's left to do and how to get
+// into each server (shared/network.js) and when markets reset (shared/markets.js).
 // It never sends anything to the game server.
 (() => {
   "use strict";
 
-  const { esc, toMs, load, saveSoon, shadowHost, setHTML, check, shape, findProps } = window.__cor3;
-
-  // ---------- times ----------
-  // "2h 05m", "12m", "40s"; null when the time is unknown or past.
-  function shortLeft(v) {
-    const ms = toMs(v) - Date.now();
-    if (!(ms > 0)) return null;
-    const s = Math.floor(ms / 1000), h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60);
-    if (h) return `${h}h ${String(m).padStart(2, "0")}m`;
-    if (m) return `${m}m`;
-    return `${s}s`;
-  }
+  const { esc, left, load, saveSoon, shadowHost, setHTML, check, shape, findProps } = window.__cor3;
+  const net = window.__cor3Net, markets = window.__cor3Markets;
+  const { marketOf, marketName, resetText } = markets;
 
   // ---------- state ----------
   const STORE_KEY = "cor3-job-tracker";
-  const state = load(STORE_KEY, { jobs: {}, servers: {}, checks: {}, auto: {}, panel: { x: 20, y: 80, open: true, min: false } });
+  const state = load(STORE_KEY, { jobs: {}, checks: {}, auto: {}, panel: { x: 20, y: 80, open: true, min: false } });
+  // The network map and markets moved to their own stores (shared/network.js, markets.js).
+  delete state.servers; delete state.net; delete state.markets; delete state.market?.resetAt;
   // Raw copies of the last job lists, for checking in the console (window.__cor3JobTracker).
-  const debug = { lastJobs: null, lastRecentJobs: null, market: [], lastMap: null, maps: [] };
+  const debug = { lastJobs: null, lastRecentJobs: null };
   // The market's current offers by id, for checking each job card.
   const offers = new Map();
   if (!state.auto) state.auto = {};
-  window.__cor3JobTracker = { debug, state, decryptFiles, decryptCheck };
+  window.__cor3JobTracker = { debug, state, decryptFiles, decryptCheck, reach: (ip) => net.reach(net.servers[ip]) };
   // Kept in localStorage, so the panel and the top bar show your jobs as soon
   // as the game opens again; the game's next job list replaces them.
   const save = () => saveSoon(STORE_KEY, state);
 
-  // Every market you've opened: id -> { id, name, resetAt, seenAt }.
-  if (!state.markets) state.markets = {};
-  let lastMarket = null, pendingReset = null;
-  // Markets reset their jobs on a fixed cycle. The cycle is learned from two
-  // reset times of the same market; until then the known cycles are used:
-  // HOME 6h, USOL 8h, SOYUZ 10h, D4RK 12h.
-  const H = 3600e3;
-  const KNOWN_CYCLES = [[/home/i, 6 * H], [/usol/i, 8 * H], [/soyuz/i, 10 * H], [/d4rk|dark/i, 12 * H]];
-  function setReset(id, at) {
-    const m = (state.markets[id] = { ...state.markets[id], id });
-    const diff = toMs(at) - toMs(m.resetAt);
-    // A gap that isn't a whole number of the cycle we have means that cycle is wrong.
-    const cur = cycleOf(m);
-    if (diff >= H && diff <= 24 * H && (!cur || Math.min(diff % cur, cur - (diff % cur)) > 60e3)) m.cycle = diff;
-    m.resetAt = at;
-    m.seenAt = Date.now();
-  }
-  // The server a market sits on (servers on the network map carry its id).
-  const marketServer = (id) => Object.values(state.servers).find((s) => s.marketId != null && String(s.marketId) === id) || null;
-  const marketOf = (s) => (s && s.marketId != null ? state.markets[String(s.marketId)] || { id: String(s.marketId) } : null);
-  const marketName = (m) => m.name || marketServer(m.id)?.serverName || "Market";
-  const cycleOf = (m) => m.cycle || KNOWN_CYCLES.find(([re]) => re.test(`${m.name || ""} ${marketServer(m.id)?.serverName || ""}`))?.[1] || 0;
-  // A market's next job reset, counted forward by its cycle from the last
-  // reset time the game sent: { at (ms, or null when unknown), fresh }.
-  // "fresh" means it has reset since you last opened it, so it has new jobs.
-  function nextReset(m) {
-    let at = toMs(m.resetAt);
-    if (!(at > 0)) return { at: null, fresh: false };
-    const now = Date.now(), fresh = at <= now, cyc = cycleOf(m);
-    if (fresh && cyc) at += Math.ceil((now - at + 1) / cyc) * cyc;
-    return { at: at > now ? at : null, fresh, since: fresh ? now - toMs(m.resetAt) : 0 };
-  }
-  // Job resets of every market you've opened: markets with new jobs first,
-  // then by the next reset.
-  function resets() {
-    return Object.values(state.markets).filter((m) => m.resetAt).map((m) => {
-      const n = nextReset(m);
-      const s = marketServer(m.id);
-      return { id: m.id, name: marketName(m), server: s?.serverName || "", fresh: n.fresh, since: n.since,
-               ms: n.at ? n.at - Date.now() : Infinity, left: n.at ? shortLeft(n.at) : null };
-    }).sort((a, b) => (b.fresh - a.fresh) || a.ms - b.ms);
-  }
-  // "new jobs", "2h 10m", or "new jobs, next 2h 10m".
-  function resetText(m) {
-    const n = nextReset(m), left = n.at ? shortLeft(n.at) : null;
-    return n.fresh ? `new jobs${left ? `, next reset in ${left}` : ""}` : left ? `jobs reset in ${left}` : "";
-  }
-  window.__cor3JobTracker.resets = resets;
-  // The next job reset of every market you've opened, with its cycle, for
-  // the reset alerts (helpers/alerts): [{ id, name, at (ms), cycle (ms, 0 if unknown) }].
-  window.__cor3JobTracker.schedule = () => Object.values(state.markets).map((m) => {
-    const n = nextReset(m);
-    return n.at ? { id: m.id, name: marketName(m), at: n.at, cycle: cycleOf(m) } : null;
-  }).filter(Boolean);
-
-  const isJob = (o) => o && typeof o === "object" && ["TAKEN", "COMPLETED", "FAILED"].includes(o.status) &&
+  const isJob = (o) => ["TAKEN", "COMPLETED", "FAILED"].includes(o.status) &&
     ("conditions" in o || "relatedServers" in o) && o.id != null;
-  const isServer = (o) => o && typeof o === "object" && typeof o.serverIp === "string" &&
-    typeof o.isAccessible === "boolean";
 
-  function scan(node, depth) {
-    if (!node || typeof node !== "object" || depth > 10) return false;
-    let changed = false;
-    if (Array.isArray(node)) {
-      for (const x of node) changed = scan(x, depth + 1) || changed;
-      return changed;
-    }
+  // One object of the game's data at a time (window.__cor3.onData).
+  let changed = false;
+  function visit(node) {
     // Small push events from the market: the job's task is done (ready to
     // complete), or the job was completed and handed in.
     const action = node.event && typeof node.event.action === "string" ? node.event.action : null;
     const d = node.data && typeof node.data === "object" && !Array.isArray(node.data) ? node.data : null;
     // What the game says a file needs to decrypt (file analysis, failed decrypt).
-    if (noteNeed(d) || noteNeed(node)) changed = true;
-    // The last market replies, to check in the console (__cor3JobTracker.debug.market).
-    if (action && d && (d.market || "nextJobsResetAt" in d || node.event?.name === "market")) {
-      debug.market.push({ t: new Date().toTimeString().slice(0, 8), name: node.event?.name, action, keys: Object.keys(d).join(","),
-        marketId: d.market?.id ?? d.marketId ?? null, marketName: d.market?.marketName ?? null, reset: d.nextJobsResetAt ?? null });
-      if (debug.market.length > 30) debug.market.shift();
-    }
+    if (noteNeed(node)) changed = true;
     if (action && action.startsWith("job.") && d) check("jobs", "job updates", d.jobId != null, shape(d));
     if (action && d && d.jobId != null) {
       const id = String(d.jobId);
@@ -126,59 +53,6 @@
         job.status = "FAILED";
         changed = true;
       }
-    }
-    // A server went into maintenance (push event).
-    if (action === "maintenance" && d) {
-      const s = Object.values(state.servers).find((x) =>
-        (d.serverId != null && x.id === d.serverId) || (d.id != null && x.id === d.id) ||
-        (d.serverIp && x.serverIp === d.serverIp));
-      if (s) {
-        s.isInMaintenance = true;
-        if (d.maintenanceEndsAt) s.maintenanceEndsAt = d.maintenanceEndsAt;
-        s.timeUntilMaintenance = null;
-        changed = true;
-      }
-    }
-    // Which market a reply is about: the market's own info (its id and
-    // name) comes with the options reply; its job list doesn't say, so it
-    // goes to the market whose info came in just before or just after it.
-    if (d && d.market && typeof d.market === "object" && d.market.id != null) {
-      const id = String(d.market.id);
-      const m = (state.markets[id] = { ...state.markets[id], id });
-      if (d.market.marketName) m.name = d.market.marketName;
-      lastMarket = { id, t: Date.now() };
-      if (pendingReset && Date.now() - pendingReset.t < 5000) { setReset(id, pendingReset.at); pendingReset = null; }
-      changed = true;
-    }
-    // When the market's jobs reset next.
-    if (node.nextJobsResetAt && toMs(node.nextJobsResetAt) > 0) {
-      state.market = { ...(state.market || {}), resetAt: node.nextJobsResetAt };
-      const own = node.market?.id ?? node.marketId ??
-        (Array.isArray(node.jobs) ? node.jobs.find((j) => j && j.marketId != null)?.marketId : null);
-      const id = own != null ? String(own) : lastMarket && Date.now() - lastMarket.t < 5000 ? lastMarket.id : null;
-      if (id) setReset(id, node.nextJobsResetAt);
-      else pendingReset = { at: node.nextJobsResetAt, t: Date.now() };
-      changed = true;
-    }
-    // Every reply that lists servers, to check in the console (__cor3JobTracker.debug.maps).
-    if (Array.isArray(node.servers)) {
-      debug.maps.push({ t: new Date().toTimeString().slice(0, 8), keys: Object.keys(node).join(","),
-        servers: node.servers.length, links: Array.isArray(node.connections) ? node.connections.length : null,
-        server: shape(node.servers[0]), link: Array.isArray(node.connections) ? shape(node.connections[0]) : null });
-      if (debug.maps.length > 10) debug.maps.shift();
-    }
-    // The network map's links between servers, for working out routes. The
-    // game sends them in their own reply (servers as { id, serverPlace } plus
-    // connections by server id); the server details come in another reply.
-    if (Array.isArray(node.servers) && Array.isArray(node.connections)) {
-      check("jobs", "network map", !node.connections.length ||
-        node.connections.some((c) => c && "serverA" in c && "serverB" in c), shape(node.connections[0]));
-      debug.lastMap = { servers: node.servers.slice(0, 5), connections: node.connections.slice(0, 5) };
-      const links = [];
-      for (const c of node.connections) {
-        if (c && c.serverA != null && c.serverB != null) links.push([String(c.serverA), String(c.serverB)]);
-      }
-      if (links.length) { state.net = { ...(state.net || {}), ids: links, at: Date.now() }; delete state.net.links; changed = true; }
     }
     if (Array.isArray(node.jobs)) {
       // Offers in the market's job tab (not taken yet).
@@ -208,39 +82,15 @@
       state.jobs[String(node.id)] = { ...state.jobs[String(node.id)], ...node, _seen: Date.now() };
       changed = true;
     }
-    if (isServer(node)) {
-      const old = state.servers[node.serverIp] || {};
-      const s = {
-        id: node.id, serverIp: node.serverIp, serverName: node.serverName,
-        isAccessible: node.isAccessible, isReachable: node.isReachable,
-        hasAdminAccess: node.hasAdminAccess, isInMaintenance: node.isInMaintenance,
-        _seen: Date.now(),
-      };
-      // Network map extras; smaller server objects in other events leave them out.
-      for (const k of ["maintenanceEndsAt", "timeUntilMaintenance", "serverDefenceRate", "serverTypeName", "marketId"]) {
-        s[k] = k in node ? node[k] : old[k];
-      }
-      if (!s.isInMaintenance && "isInMaintenance" in node) s.maintenanceEndsAt = null;
-      state.servers[node.serverIp] = s;
-      if (/^home\b/i.test(String(node.serverTypeName || "")) || /^home\b/i.test(String(node.serverName || ""))) {
-        state.net = { ...(state.net || {}), home: node.serverIp };
-      }
-      changed = true;
-    }
-    for (const k in node) {
-      const v = node[k];
-      if (v && typeof v === "object" && !(v instanceof Uint8Array) && !(v instanceof Date)) {
-        changed = scan(v, depth + 1) || changed;
-      }
-    }
-    return changed;
   }
-  // Every decoded websocket packet (shared/socket.js).
-  window.__cor3.onPacket((data) => {
-    try {
-      if (scan(data, 0)) { save(); render(); annotateJobCards(); window.__cor3.emit("jobs"); }
-    } catch (e) { console.warn("[job tracker]", e); }
+  window.__cor3.onData(visit, () => {
+    if (!changed) return;
+    changed = false;
+    save(); render(); annotateJobCards(); window.__cor3.emit("jobs");
   });
+  // The map and market resets show in the panel and on the job cards too.
+  window.__cor3.on("network", () => { render(); annotateJobCards(); });
+  window.__cor3.on("markets", render);
 
   // ---------- panel ----------
   const CSS = `
@@ -372,92 +222,14 @@
     return out;
   }
 
-  function findServer(rs) {
-    if (rs.serverIp && state.servers[rs.serverIp]) return state.servers[rs.serverIp];
-    return Object.values(state.servers).find((s) =>
-      (rs.id && s.id === rs.id) || (rs.serverName && s.serverName === rs.serverName)) || null;
-  }
-
   // Maintenance starting within this time gets a warning.
   const SOON_MS = 2 * 3600 * 1000;
 
-  // ---------- program strength ----------
-  // Programs have abilities (HACK, DECRYPT, ...) with a power. A HACK ability
-  // can be limited to some server types, a DECRYPT ability to some file types
-  // (spec.serverTypes / spec.fileTypes); without such a list it works on all.
-  const pw = (x) => String(Math.round(x * 10) / 10); // power, 1 decimal
+  // Installed programs' power, from the loadout helper (helpers/loadout).
+  const { pw, hackPower, hackWord } = net;
   const typeKey = (t) => String(t ?? "").trim().toLowerCase().replace(/^\./, "");
-  const fits = (list, t) => !Array.isArray(list) || !list.length || !t ||
-    list.some((x) => typeKey(x) === typeKey(t));
-  // Installed abilities with their real power, from the loadout the loadout
-  // helper last saw; null until you've opened your Loadout once.
-  let memo = { L: null, out: null };
-  function installed() {
-    const L = window.__cor3Loadout?.state?.loadout;
-    if (memo.L === L && memo.at === L?.at) return memo.out;
-    const sp = L?.resources?.softwarePower;
-    memo = { L, at: L?.at, out: null };
-    if (!Array.isArray(sp)) return null;
-    const progs = [...(L.equippedSoftware || []), ...(L.ownedSoftware || [])];
-    const out = [];
-    for (const p of sp) {
-      const sw = progs.find((q) => q && q.id != null && q.id === p?.moduleId);
-      const specs = Array.isArray(sw?.specs) ? sw.specs : sw?.specs ? [sw.specs] : [];
-      for (const a of p?.abilities || []) {
-        if (typeof a?.computedPower !== "number") continue;
-        const type = String(a.type).toUpperCase();
-        const spec = specs.find((x) => String(x?.type).toUpperCase() === type) || {};
-        out.push({ type, power: a.computedPower, name: sw?.name || "",
-          serverTypes: a.serverTypes || spec.serverTypes, fileTypes: a.fileTypes || spec.fileTypes });
-      }
-    }
-    return (memo.out = out);
-  }
-  // Best installed power of `type` that works on server type / file type `on`:
-  // a number (0 when no installed program fits), or null when the loadout isn't known.
-  function bestPower(type, on, listKey) {
-    const all = installed();
-    if (!all) return null;
-    let best = 0;
-    for (const a of all) if (a.type === type && fits(a[listKey], on)) best = Math.max(best, a.power);
-    return best;
-  }
-  // Owned but not installed programs that could do it, for the tooltip.
-  function ownedFor(type, on, listKey) {
-    const L = window.__cor3Loadout?.state?.loadout;
-    const on2 = new Set((L?.equippedSoftware || []).map((q) => q?.id));
-    return (L?.ownedSoftware || []).filter((sw) => sw && !on2.has(sw.id) &&
-      (Array.isArray(sw.specs) ? sw.specs : sw.specs ? [sw.specs] : [])
-        .some((x) => String(x?.type).toUpperCase() === type && fits(x[listKey], on)))
-      .map((sw) => sw.name).filter(Boolean);
-  }
-
-  // Your best HACK power against this server (only programs that work on its type).
-  const hackPower = (s) => bestPower("HACK", s?.serverTypeName, "serverTypes");
-  const hackWord = (s, hack) => {
-    if (hack !== 0) return `your HACK ${pw(hack)}`;
-    const own = ownedFor("HACK", s?.serverTypeName, "serverTypes");
-    return `no installed HACK program works on ${s?.serverTypeName || "this"} servers` +
-      (own.length ? ` (you own ${own.join(", ")})` : "");
-  };
-
-  // No HACK program installed in your system at all (false while the loadout
-  // isn't known). Then you can't hack anything, whatever the map says.
-  function noHackTool() {
-    const all = installed();
-    return !!all && !all.some((a) => a.type === "HACK" && a.power > 0);
-  }
-  const noHackTip = () => {
-    const own = ownedFor("HACK", "", "serverTypes");
-    return "no hacking program is installed in your system" +
-      (own.length ? `; install ${own.join(" or ")} in your Loadout` : "; install one in your Loadout");
-  };
-
-  // Why your HACK can't beat this server's defence.
-  const tooStrong = (s) => {
-    const hack = hackPower(s);
-    return hack === 0 ? hackWord(s, 0) : `defence ${s.serverDefenceRate} is above your HACK ${pw(hack)}`;
-  };
+  const bestPower = (...a) => window.__cor3Loadout?.bestPower?.(...a) ?? null;
+  const ownedFor = (...a) => window.__cor3Loadout?.ownedFor?.(...a) || [];
 
   // ---------- decrypting ----------
   // Required DECRYPT power per file (the file's crypt rate), from what the game sends
@@ -492,7 +264,6 @@
   // job's extension may still fit: only flag it when no DECRYPT program is
   // installed at all.
   function decryptCheck(f) {
-    const what = f.ext ? `.${f.ext}` : "this file";
     let power = bestPower("DECRYPT", f.ext, "fileTypes");
     if (power == null) return { ok: null, text: "DECRYPT ?", tip: "open your Loadout so the tracker knows your DECRYPT power" };
     let unsure = "";
@@ -531,12 +302,12 @@
   function serverInfo(s) {
     const out = [];
     if (s.isInMaintenance) {
-      const left = shortLeft(s.maintenanceEndsAt);
-      out.push({ cls: "warn", text: left ? `maintenance, ${left} left` : "maintenance", tip: "in maintenance" });
+      const l = left(s.maintenanceEndsAt);
+      out.push({ cls: "warn", text: l ? `maintenance, ${l} left` : "maintenance", tip: "in maintenance" });
     } else {
-      const ms = toMs(s.timeUntilMaintenance) - Date.now();
+      const ms = window.__cor3.toMs(s.timeUntilMaintenance) - Date.now();
       if (ms > 0 && ms < SOON_MS) {
-        out.push({ cls: "warn", text: `maint. in ${shortLeft(s.timeUntilMaintenance)}`, tip: "maintenance starts soon" });
+        out.push({ cls: "warn", text: `maint. in ${left(s.timeUntilMaintenance)}`, tip: "maintenance starts soon" });
       }
     }
     const def = s.serverDefenceRate;
@@ -552,132 +323,20 @@
   }
 
   // ---------- routes ----------
-  // A server you don't have access to is still within reach when there is a
-  // way to it from Home through servers you can pass: ones you have access to,
-  // or ones your HACK power beats, and none in maintenance. Fewer hacks win,
-  // then fewer hops.
-  const inMaint = (s) => s.isInMaintenance && !(toMs(s.maintenanceEndsAt) <= Date.now());
-  function canHack(s) {
-    const def = s.serverDefenceRate;
-    if (typeof def !== "number" || def <= 0) return true;
-    const hack = hackPower(s);
-    return hack == null ? null : hack >= def;
-  }
-  // Links as server IPs (the game links servers by id).
-  function ipLinks() {
-    const ip = {};
-    for (const s of Object.values(state.servers)) if (s.id != null) ip[String(s.id)] = s.serverIp;
-    const out = [];
-    for (const [a, b] of state.net?.ids || []) if (ip[a] && ip[b]) out.push([ip[a], ip[b]]);
-    return out;
-  }
-  function neighbours() {
-    const adj = {};
-    for (const [a, b] of ipLinks()) {
-      (adj[a] = adj[a] || []).push(b);
-      (adj[b] = adj[b] || []).push(a);
-    }
-    return adj;
-  }
-  // Where routes start: Home and every server you have access to.
-  const isStart = (ip) => ip === state.net?.home || !!state.servers[ip]?.isAccessible || !!state.servers[ip]?.hasAdminAccess;
-  function starts() {
-    const out = Object.keys(state.servers).filter(isStart);
-    if (state.net?.home && !out.includes(state.net.home)) out.push(state.net.home);
-    return out;
-  }
-  // Cheapest route to target from a server you already have (IPs, start and
-  // target included), or null. With pass = () => true it finds the shortest
-  // route of all.
-  function cheapest(target, adj, pass) {
-    const dist = {}, prev = {}, done = new Set();
-    for (const ip of starts()) dist[ip] = 0;
-    for (;;) {
-      let cur = null;
-      for (const k in dist) if (!done.has(k) && (cur == null || dist[k] < dist[cur])) cur = k;
-      if (cur == null) return null;
-      if (cur === target) break;
-      done.add(cur);
-      for (const nb of adj[cur] || []) {
-        if (done.has(nb)) continue;
-        const cost = nb === target ? 1 : pass(nb);
-        if (cost == null) continue;
-        if (dist[nb] == null || dist[cur] + cost < dist[nb]) { dist[nb] = dist[cur] + cost; prev[nb] = cur; }
-      }
-    }
-    const path = [target];
-    while (prev[path[0]] != null) path.unshift(prev[path[0]]);
-    return path;
-  }
-
-  // Can you get into this server now, keeping the route in mind?
-  // { ok: true | false | null (don't know yet), cls, text, tip, route }
-  function reach(s) {
-    if (!s) return { ok: null, cls: "", text: "? unknown", tip: "open the network map so the tracker can see this server" };
-    if (inMaint(s)) return { ok: false, cls: "warn", text: "", tip: "in maintenance" };
-    if (s.hasAdminAccess) return { ok: true, cls: "ok", text: "admin", tip: "admin access" };
-    if (s.isAccessible) return { ok: true, cls: "ok", text: "access", tip: "access" };
-    if (noHackTool()) return { ok: false, cls: "bad", text: "no HACK tool", tip: noHackTip() };
-    const target = canHack(s);
-    const hackTip = target == null ? "open your Loadout to compare its defence with your HACK power" : "";
-    if (!state.net?.ids?.length || !starts().length) {
-      // No links known yet: fall back to what the game says.
-      return s.isReachable
-        ? { ok: target, cls: "bad", text: "no access", tip: "no access" }
-        // The game's "not reachable" alone doesn't mean you can't get there:
-        // with a HACK program you may hack your way in. Only the map's links
-        // tell, so ask for the map instead of saying "unreachable".
-        : { ok: null, cls: "warn", text: "? open map",
-            tip: "no direct way in yet; open (or close and reopen) the network map so the tracker can look for a route through servers you can hack" +
-              (installed() ? "" : ", and your Loadout so it can check your HACK programs") };
-    }
-    const adj = neighbours();
-    let unsure = false;
-    const route = cheapest(s.serverIp, adj, (ip) => {
-      const h = state.servers[ip];
-      if (!h || inMaint(h)) return null;
-      if (isStart(ip)) return 1;
-      const c = canHack(h);
-      if (c === false) return null;
-      if (c == null) unsure = true;
-      return 10; // a hack on the way
-    });
-    if (!route) {
-      // Name the first server that blocks the shortest route.
-      const any = cheapest(s.serverIp, adj, () => 1);
-      let why = "no route from your servers on your network map";
-      for (const ip of (any || []).slice(1, -1)) {
-        const h = state.servers[ip];
-        if (!h) continue;
-        if (inMaint(h)) { const l = shortLeft(h.maintenanceEndsAt); why = `${h.serverName || ip} is in maintenance${l ? ` (${l} left)` : ""}`; break; }
-        if (canHack(h) === false && !h.isAccessible) { why = `${h.serverName || ip}: ${tooStrong(h)}`; break; }
-      }
-      return { ok: false, cls: "bad", text: "no route", tip: why };
-    }
-    const hops = route.slice(1, -1).filter((ip) => !isStart(ip));
-    const ok = target === false ? false : unsure || target == null ? null : true;
-    const text = s.isReachable || !hops.length ? "no access" : `via ${hops.length} hack${hops.length > 1 ? "s" : ""}`;
-    const tip = (hops.length ? `hack on the way: ${hops.map((ip) => state.servers[ip]?.serverName || ip).join(", ")}` : "reachable, no access yet") +
-      (hackTip ? `; ${hackTip}` : "");
-    return { ok, cls: ok === false ? "bad" : "warn", text, tip, route };
-  }
-
   // The route as a short line, e.g. "Home → RM7-S4L2 → 10.0.0.7", with servers
   // you still have to hack in orange.
   function routeLine(route) {
     return route.map((ip, i) => {
-      const s = state.servers[ip] || {};
-      const mk = i && i < route.length - 1 && marketOf(s);
-      const name = esc(ip === state.net?.home ? "Home" : s.serverName || ip) + (mk ? ` <span class="mk">(${esc(marketName(mk))} market)</span>` : "");
+      const s = net.servers[ip] || {};
+      const m = i && i < route.length - 1 && marketOf(s);
+      const name = esc(ip === net.home ? "Home" : s.serverName || ip) + (m ? ` <span class="mk">(${esc(marketName(m))} market)</span>` : "");
       return i && i < route.length - 1 && !s.isAccessible ? `<span class="hop">${name}</span>` : name;
     }).join(" &rarr; ");
   }
 
-  window.__cor3JobTracker.reach = (ip) => reach(state.servers[ip]);
-
   function accessBadge(rs) {
-    const s = findServer(rs);
-    const r = reach(s);
+    const s = net.find(rs);
+    const r = net.reach(s);
     if (!s) return `<span class="badge" title="${esc(r.tip)}">${r.text}</span>`;
     const mk = marketOf(s);
     const tag = mk ? marketTag(mk) : "";
@@ -747,19 +406,19 @@
           html += `<div class="sec">Servers</div>`;
           for (const rs of servers) {
             html += `<div class="srv"><span class="ip">${esc(rs.serverName ?? "")}${rs.serverName && rs.serverIp ? " &middot; " : ""}${esc(rs.serverIp ?? "")}</span>${accessBadge(rs)}</div>`;
-            const r = reach(findServer(rs));
+            const r = net.reach(net.find(rs));
             if (r.route && r.route.length > 2 && r.text !== "no access") html += `<div class="route">${routeLine(r.route)}</div>`;
           }
         }
         html += `</div>`;
       }
-      const seen = Object.keys(state.servers).length;
+      const seen = Object.keys(net.servers).length;
       const m = state.market;
       const when = m?.at ? new Date(m.at).toTimeString().slice(0, 5) : "";
-      const rs = resets();
+      const rs = markets.resets();
       const reset = rs.length
         ? `Job resets: ${rs.map((r) => `<span title="${esc(r.server)}">${esc(r.name)}</span> ${r.fresh ? `<span class="new">new jobs</span>${r.left ? ` (next ${r.left})` : ""}` : r.left || "?"}`).join(" &middot; ")}.<br>`
-        : shortLeft(m?.resetAt) ? `Jobs reset in ${shortLeft(m.resetAt)}.<br>` : "";
+        : "";
       html += `<div class="empty">${m?.at ? `Market (${when}): ${m.offers ?? "?"} offers, ${m.taken ?? "?"} taken.<br>` : ""}${reset}${seen} servers known from the network map.</div></div>`;
     }
     // Rewriting the panel resets its scroll and can swallow a click, so only
@@ -797,13 +456,6 @@
     '[data-component-name="JobSideoutInfoValue"]',
   ].join(",");
 
-  function lookupServer(token) {
-    if (state.servers[token]) return state.servers[token];
-    const t = token.toLowerCase();
-    return Object.values(state.servers).find((s) =>
-      (s.serverName || "").toLowerCase() === t || (s.serverIp || "").toLowerCase() === t) || null;
-  }
-
   // Text of an element without our own mark.
   function ownText(el) {
     let text = "";
@@ -830,7 +482,7 @@
       const labelEl = el.previousElementSibling;
       const list = ownText(el);
       const isServers = (label && labelEl && ownText(labelEl) === label) ||
-        list.split(",").some((t) => lookupServer(t.trim()));
+        list.split(",").some((t) => net.lookup(t.trim()));
       if (isServers) out.push({ el, list });
     }
     return out;
@@ -838,17 +490,17 @@
 
   // Why a server blocks a job right now, or null when it doesn't.
   function blocker(token) {
-    const s = lookupServer(token);
+    const s = net.lookup(token);
     if (!s) return `${token}: not on your network map yet, open the map`;
-    const r = reach(s);
-    if (inMaint(s)) {
-      const l = shortLeft(s.maintenanceEndsAt);
+    const r = net.reach(s);
+    if (net.inMaint(s)) {
+      const l = left(s.maintenanceEndsAt);
       return `${token}: in maintenance${l ? `, ${l} left` : ""}`;
     }
     if (r.ok === true) return null;
     const def = s.serverDefenceRate, hack = hackPower(s);
     if (r.ok === false && r.text !== "no route" && r.text !== "no HACK tool" && typeof def === "number" && hack != null && hack < def) {
-      return `${token}: ${tooStrong(s)}`;
+      return `${token}: ${net.tooStrong(s)}`;
     }
     return `${token}: ${r.tip}`;
   }
@@ -1137,7 +789,6 @@
   // of your active jobs needs, and top purple / bottom yellow when it's both.
   // Hovering the icon says which market (and when its jobs reset) and which
   // job. Only colours and a tooltip are added; the game's layout stays as is.
-  const CORNERS = ["ctl", "ctr", "cbl", "cbr"].map((c) => `.network-map-server-icon-${c}`);
   const PURPLE = "#a58bff", YELLOW = "#ffc800";
   // The game draws its corners in its own way, so we lay our own coloured
   // bracket over each one (a small span inside the corner box). The corners
@@ -1191,13 +842,13 @@
     if (onMap) for (const j of Object.values(state.jobs)) {
       if (j.status !== "TAKEN" || j.canComplete) continue;
       for (const rs of j.relatedServers || []) {
-        const key = rs.serverIp || findServer(rs)?.serverIp || rs.serverName;
+        const key = rs.serverIp || net.find(rs)?.serverIp || rs.serverName;
         if (key) jobsOn.set(key, [...(jobsOn.get(key) || []), j.name || String(j.id)]);
       }
     }
     // Market and job servers by the name written under their icon.
     const byName = new Map();
-    if (onMap) for (const s of Object.values(state.servers)) {
+    if (onMap) for (const s of Object.values(net.servers)) {
       const m = marketOf(s);
       const jobs = jobsOn.get(s.serverIp) || jobsOn.get(s.serverName) || [];
       if ((!m && !jobs.length) || !s.serverName || s.serverName.includes("'")) continue;

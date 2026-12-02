@@ -41,14 +41,11 @@
   }
   // Loot in the expedition container you opened last: { name, quantity, ... }.
   let loot = []; // items with a name
-  function scan(node, depth) {
-    if (!node || typeof node !== "object" || depth > 6) return;
-    if (node instanceof Uint8Array || node instanceof Date) return;
-    if (Array.isArray(node)) { for (const x of node) scan(x, depth + 1); return; }
+  let fresh = false;
+  function visit(node) {
     if (Array.isArray(node.containerData)) {
       loot = node.containerData.filter((it) => it && typeof it.name === "string");
-      run();
-      return;
+      fresh = true;
     }
     if (Array.isArray(node.items) && "maxCapacity" in node) {
       check("inventory", "stash data", !node.items.length ||
@@ -57,15 +54,10 @@
       for (const it of node.items) if (it && it.id != null) items.set(String(it.id), it);
       stash = { items, used: node.currentUsage ?? node.items.length, max: node.maxCapacity };
       saved.put({ items: [...items.values()], used: stash.used, max: stash.max });
-      run();
-      return;
-    }
-    for (const k in node) {
-      const v = node[k];
-      if (v && typeof v === "object") scan(v, depth + 1);
+      fresh = true;
     }
   }
-  window.__cor3.onPacket(scan);
+  window.__cor3.onData(visit, () => { if (fresh) { fresh = false; run(); } });
   window.__cor3Inventory = { get stash() { return stash; } };
 
   // ---------- page ----------

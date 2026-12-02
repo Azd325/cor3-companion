@@ -16,14 +16,11 @@ Free, no account, no tracking. Works in Firefox, Chrome, Edge and Brave.
 
 | Helper | What it does for you | Key |
 |---|---|---|
-| [Job tracker](#job-tracker) | Your jobs, what's left to do, and the route to every server | Alt+J |
-| [Market reset alerts](#market-reset-alerts) | A browser notification when a market gets new jobs (off until you want it) | Alt+N |
+| [Job tracker](#job-tracker) | Your jobs, what's left to do, and the route to every server; optional [notification on market reset](#notify-on-reset) | Alt+J |
 | [Expeditions](#expeditions) | Clear risk and reward numbers on every decision, and real death odds | Alt+E |
 | [Loadout & market](#loadout--market) | Whether a part or program is an upgrade before you buy it | Alt+L |
-| [ICE WALL Break](#ice-wall-break) | Where the pattern can still fit, until only the answer is left | Alt+H |
+| [Minigame solvers](#minigame-solvers) | ICE WALL Break, the protocol minigame and daily ops: the answer or best next move | Alt+H |
 | [Inventory](#inventory) | Sell prices, rarity colours, your stash's total value and drone parts to keep | Alt+I |
-| [Protocol solver](#protocol-solver) | The best next move in the cleaner-bot protocol minigame | Alt+P |
-| [Daily ops](#daily-ops) | Spots the bad log lines and decodes the signal for you | Alt+D |
 | [Top bar](#top-bar) | What needs you now, at a glance | Alt+B |
 | [Lite mode](#lite-mode) | Turns off heavy effects for slower computers (off until you want it) | Alt+V |
 
@@ -99,15 +96,15 @@ server your HACK can't beat or a file to decrypt with no DECRYPT program install
 
 *Tip:* open the network map and your Loadout once, so the tracker knows the routes and your program strengths.
 
-## Market reset alerts
+### Notify on reset
 
-A browser notification the moment a market's jobs reset: **SOYUZ market: new jobs. Next reset in 10h.** It works
-with the game in a background tab, and even with the game closed, as long as your browser is running. Click the
-notification to jump back to the game.
+An option of the job tracker, off until you want it: a browser notification the moment a market's jobs reset,
+**SOYUZ market: new jobs. Next reset in 10h.** It works with the game in a background tab, and even with the game
+closed, as long as your browser is running. Click the notification to jump back to the game.
 
-It uses the job resets the tracker already knows, so open each market once. Off until you want it: switch it on
-from the extension's icon in the toolbar, and your browser asks once to allow notifications. After that,
-**Alt+N** or the top bar's **Helpers** menu switch it on and off too. If your computer sleeps through a reset, the
+It uses the job resets the tracker already knows, so open each market once. Switch on **Notify on reset** under
+Job tracker from the extension's icon in the toolbar, and your browser asks once to allow notifications. After
+that, the top bar's **Helpers** menu switches it on and off too. If your computer sleeps through a reset, the
 notification comes when it wakes up. After a browser restart, open the game once to set the alerts again.
 
 ## Expeditions
@@ -137,13 +134,30 @@ Know whether something is worth it before you spend your credits:
 
 *Tip:* open your Loadout once before you shop. Power for a setup you don't have yet is an estimate (marked ≈).
 
-## ICE WALL Break
+## Minigame solvers
+
+One switch (**Alt+H**) for the three minigames. Each solver only runs while its minigame is on screen.
+
+### ICE WALL Break
 
 <img src="store/screenshots/4-ice-wall.png" alt="ICE WALL Break board with possible spots outlined" width="640">
 
 Yellow outlines show where the target pattern can still fit, with the most likely spots first. As glyphs get
 revealed the options shrink, until one turns green with **MATCH**: that's the answer. If more than one spot
 matches every glyph, they all turn green and any of them works.
+
+### Protocol solver
+
+In the cleaner-bot protocol minigame, one line at the bottom of the log tells you the best move to play next
+(**NEXT v1.0 · PUT · Fiber · RSA**), with the fields you still have to change outlined, how many combinations are
+still possible, and the **ANSWER** in green once only one is left. With 6 attempts it always wins.
+
+### Daily ops
+
+- **System Log Integrity:** every bad log line gets a red outline with the reason, e.g. `time: minute 61`, and in
+  the fix step the right error buttons are outlined. You tick and press them yourself.
+- **Signal Decode:** it reads the pulses, shows the code (**CODE 4821 · Binary**), outlines the right encoding and
+  types the code in. You press Confirm yourself.
 
 ## Inventory
 
@@ -160,19 +174,6 @@ counting on from what's already in your stash: have 2 of 3 milk and the next one
 **SPARE**. Hover a tag for
 the drone stages and how many you need. The list of parts comes from the community guide, since the game doesn't
 send it; every option of a stage counts, so you may need fewer if you pay credits or pick another option.
-
-## Protocol solver
-
-In the cleaner-bot protocol minigame, one line at the bottom of the log tells you the best move to play next
-(**NEXT v1.0 · PUT · Fiber · RSA**), with the fields you still have to change outlined, how many combinations are
-still possible, and the **ANSWER** in green once only one is left. With 6 attempts it always wins.
-
-## Daily ops
-
-- **System Log Integrity:** every bad log line gets a red outline with the reason, e.g. `time: minute 61`, and in
-  the fix step the right error buttons are outlined. You tick and press them yourself.
-- **Signal Decode:** it reads the pulses, shows the code (**CODE 4821 · Binary**), outlines the right encoding and
-  types the code in. You press Confirm yourself.
 
 ## Top bar
 
@@ -205,7 +206,7 @@ cuts off with "…". It's always there and needs no switch.
 - It only reads what the game already sends to your browser, and it **never sends anything to the game**.
 - It never clicks or plays for you. The one thing it fills in is the Signal Decode code box, which you confirm.
 - No account, no tracking, no data collection. It only runs on cor3.gg. The one extra permission, notifications,
-  is only asked for when you switch on market reset alerts. See the [privacy policy](PRIVACY.md).
+  is only asked for when you switch on Notify on reset. See the [privacy policy](PRIVACY.md).
 
 ## Questions
 

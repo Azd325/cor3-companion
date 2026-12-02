@@ -112,18 +112,19 @@
   }
   window.__cor3Expeditions.odds = odds;
 
-  function scan(node, depth) {
-    if (!node || typeof node !== "object" || depth > 8) return;
-    if (node instanceof Uint8Array || node instanceof Date) return;
-    if (Array.isArray(node)) { for (const x of node) scan(x, depth + 1); return; }
+  // One object of the game's data at a time (window.__cor3.onData). A
+  // decision message is read with its expedition, which carries the risk score.
+  const withExpedition = new WeakSet();
+  function visit(node) {
+    if (withExpedition.has(node)) return;
     keepExpedition(node);
     keepOdds(node);
-    if (Array.isArray(node.messages)) for (const m of node.messages) keepDecision(m, node);
-    else if (Array.isArray(node.decisionOptions)) keepDecision(node, null);
-    for (const k in node) {
-      const v = node[k];
-      if (v && typeof v === "object" && k !== "messages") scan(v, depth + 1);
-    }
+    if (Array.isArray(node.messages)) {
+      for (const m of node.messages) {
+        keepDecision(m, node);
+        if (m && typeof m === "object") withExpedition.add(m);
+      }
+    } else if (Array.isArray(node.decisionOptions)) keepDecision(node, null);
   }
   // Kept for a day, so the top bar shows an open decision or an expedition
   // on its way back as soon as the game opens again. Decisions past their
@@ -144,10 +145,9 @@
     });
   }
 
-  window.__cor3.onPacket((data) => {
-    dirty = false;
-    scan(data, 0);
+  window.__cor3.onData(visit, () => {
     if (!dirty) return;
+    dirty = false;
     keep();
     window.__cor3.emit("expeditions");
     run();

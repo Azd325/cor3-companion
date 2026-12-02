@@ -29,9 +29,14 @@ for (const h of globalThis.__cor3Helpers) {
   sw.className = "sw";
   sw.setAttribute("role", "switch");
   sw.setAttribute("aria-label", h.name.replace("&", "and"));
-  const kbd = document.createElement("kbd");
-  kbd.textContent = "Alt+" + h.key;
-  ctl.append(sw, kbd);
+  ctl.append(sw);
+  // An option of the helper above it: indented, no shortcut of its own.
+  if (h.parent) li.className = "sub";
+  else {
+    const kbd = document.createElement("kbd");
+    kbd.textContent = "Alt+" + h.key;
+    ctl.append(kbd);
+  }
   li.append(txt, ctl);
   list.append(li);
 }
@@ -75,7 +80,7 @@ async function refresh() {
 for (const li of rows) {
   li.querySelector(".sw").addEventListener("click", async (e) => {
     const on = e.currentTarget.getAttribute("aria-checked") !== "true";
-    // Market reset alerts need the browser's OK to show notifications. Asked
+    // Notify on reset needs the browser's OK to show notifications. Asked
     // straight from the click (browsers only allow it then). If the menu
     // closes while the browser asks, the background script switches the
     // alerts on once allowed.

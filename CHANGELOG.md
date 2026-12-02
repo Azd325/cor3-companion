@@ -12,9 +12,16 @@ and uses it as the release notes. Leave out headings that have nothing under the
 
 ### New
 
-- **Market reset alerts (Alt+N).** A browser notification when a market you've opened gets new jobs
-  (**SOYUZ market: new jobs**), even with the game in a background tab or closed. Off until you switch it on from
-  the extension's icon; your browser asks once to allow notifications.
+- **Notify on reset.** A browser notification when a market you've opened gets new jobs
+  (**SOYUZ market: new jobs**), even with the game in a background tab or closed. It's an option of the job
+  tracker, off until you switch it on under Job tracker from the extension's icon; your browser asks once to allow
+  notifications.
+
+### Improved
+
+- **Fewer switches.** ICE WALL Break, the protocol solver and daily ops are now one helper, **Minigame solvers**
+  (Alt+H). Alt+P and Alt+D are free again. They now only run while a minigame is on screen, and the game's data is
+  read once for all helpers, so the extension does less work in the background.
 
 ### Fixed
 

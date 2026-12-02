@@ -104,12 +104,60 @@
   const state = load(STORE_KEY, { enabled: true, loadout: null });
   const save = () => store(STORE_KEY, state);
   const lots = new Map(); // lowercase item name -> raw market lot
-  window.__cor3Loadout = { state, lots };
+  window.__cor3Loadout = { state, lots, installed, bestPower, ownedFor };
 
-  function scan(node, depth) {
-    if (!node || typeof node !== "object" || depth > 8) return;
-    if (node instanceof Uint8Array || node instanceof Date) return;
-    if (Array.isArray(node)) { for (const x of node) scan(x, depth + 1); return; }
+  // ---------- program strength (for the job tracker and network map) ----------
+  // Programs have abilities (HACK, DECRYPT, ...) with a power. A HACK ability
+  // can be limited to some server types, a DECRYPT ability to some file types
+  // (spec.serverTypes / spec.fileTypes); without such a list it works on all.
+  const typeKey = (t) => String(t ?? "").trim().toLowerCase().replace(/^\./, "");
+  const fits = (list, t) => !Array.isArray(list) || !list.length || !t ||
+    list.some((x) => typeKey(x) === typeKey(t));
+  // Installed abilities with their real power, from the last loadout seen;
+  // null until you've opened your Loadout once.
+  let memo = { L: null, out: null };
+  function installed() {
+    const L = state.loadout;
+    if (memo.L === L && memo.at === L?.at) return memo.out;
+    const sp = L?.resources?.softwarePower;
+    memo = { L, at: L?.at, out: null };
+    if (!Array.isArray(sp)) return null;
+    const progs = [...(L.equippedSoftware || []), ...(L.ownedSoftware || [])];
+    const out = [];
+    for (const p of sp) {
+      const sw = progs.find((q) => q && q.id != null && q.id === p?.moduleId);
+      const specs = Array.isArray(sw?.specs) ? sw.specs : sw?.specs ? [sw.specs] : [];
+      for (const a of p?.abilities || []) {
+        if (typeof a?.computedPower !== "number") continue;
+        const type = String(a.type).toUpperCase();
+        const spec = specs.find((x) => String(x?.type).toUpperCase() === type) || {};
+        out.push({ type, power: a.computedPower, name: sw?.name || "",
+          serverTypes: a.serverTypes || spec.serverTypes, fileTypes: a.fileTypes || spec.fileTypes });
+      }
+    }
+    return (memo.out = out);
+  }
+  // Best installed power of `type` that works on server type / file type `on`:
+  // a number (0 when no installed program fits), or null when the loadout isn't known.
+  function bestPower(type, on, listKey) {
+    const all = installed();
+    if (!all) return null;
+    let best = 0;
+    for (const a of all) if (a.type === type && fits(a[listKey], on)) best = Math.max(best, a.power);
+    return best;
+  }
+  // Owned but not installed programs that could do it, for the tooltip.
+  function ownedFor(type, on, listKey) {
+    const L = state.loadout;
+    const on2 = new Set((L?.equippedSoftware || []).map((q) => q?.id));
+    return (L?.ownedSoftware || []).filter((sw) => sw && !on2.has(sw.id) &&
+      (Array.isArray(sw.specs) ? sw.specs : sw.specs ? [sw.specs] : [])
+        .some((x) => String(x?.type).toUpperCase() === type && fits(x[listKey], on)))
+      .map((sw) => sw.name).filter(Boolean);
+  }
+
+  let changed = false;
+  function visit(node) {
     const d = node.data;
     const isLoadout = node.event?.name === "loadout" && d && typeof d === "object" && !Array.isArray(d);
     if (isLoadout) check("loadout", "loadout data", !!(d.resources && d.equippedHardware), shape(d));
@@ -124,7 +172,6 @@
       // Kept, so the notes are there as soon as the game opens again.
       saveSoon(STORE_KEY, state);
       changed = true;
-      return;
     }
     if (Array.isArray(node.lots)) {
       check("loadout", "market lots", !node.lots.length || node.lots.some((l) => l && l.details && typeof l.details === "object"),
@@ -135,18 +182,9 @@
         if (name && l.details) lots.set(norm(name), l);
       }
     }
-    for (const k in node) {
-      const v = node[k];
-      if (v && typeof v === "object") scan(v, depth + 1);
-    }
   }
   // Redraw the notes as soon as new data came in.
-  let changed = false;
-  window.__cor3.onPacket((data) => {
-    changed = false;
-    scan(data, 0);
-    if (changed) tick();
-  });
+  window.__cor3.onData(visit, () => { if (changed) { changed = false; tick(); } });
 
   // ---------- scenarios ----------
   // A scenario is a loadout: supply, demand and the installed programs.

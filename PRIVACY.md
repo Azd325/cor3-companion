@@ -22,7 +22,7 @@ data, and it has no account, analytics, ads or tracking.
 
 ## Notifications
 
-- Only if you switch on market reset alerts, the extension asks your browser for permission to show
+- Only if you switch on Notify on reset (an option of the job tracker), the extension asks your browser for permission to show
   notifications. The next reset time and name of each market you've opened are then handed to the extension's
   own background script, which sets an alarm for each in your browser. Nothing leaves your computer.
 
