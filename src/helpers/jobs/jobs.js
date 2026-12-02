@@ -431,6 +431,18 @@
       (own.length ? ` (you own ${own.join(", ")})` : "");
   };
 
+  // No HACK program installed in your system at all (false while the loadout
+  // isn't known). Then you can't hack anything, whatever the map says.
+  function noHackTool() {
+    const all = installed();
+    return !!all && !all.some((a) => a.type === "HACK" && a.power > 0);
+  }
+  const noHackTip = () => {
+    const own = ownedFor("HACK", "", "serverTypes");
+    return "no hacking program is installed in your system" +
+      (own.length ? `; install ${own.join(" or ")} in your Loadout` : "; install one in your Loadout");
+  };
+
   // Why your HACK can't beat this server's defence.
   const tooStrong = (s) => {
     const hack = hackPower(s);
@@ -579,13 +591,15 @@
     if (inMaint(s)) return { ok: false, cls: "warn", text: "", tip: "in maintenance" };
     if (s.hasAdminAccess) return { ok: true, cls: "ok", text: "admin", tip: "admin access" };
     if (s.isAccessible) return { ok: true, cls: "ok", text: "access", tip: "access" };
+    if (noHackTool()) return { ok: false, cls: "bad", text: "no HACK tool", tip: noHackTip() };
     const target = canHack(s);
     const hackTip = target == null ? "open your Loadout to compare its defence with your HACK power" : "";
     if (!state.net?.home || !state.servers[state.net.home]) {
       // No links known yet: fall back to what the game says.
       return s.isReachable
         ? { ok: target, cls: "bad", text: "no access", tip: "no access" }
-        : { ok: null, cls: "bad", text: "unreachable", tip: "unreachable; open the network map to work out a route" };
+        : { ok: null, cls: "bad", text: "unreachable", tip: "unreachable; open the network map to work out a route" +
+            (installed() ? "" : ", and your Loadout so the tracker can check your HACK programs") };
     }
     const adj = neighbours();
     let unsure = false;
@@ -803,7 +817,7 @@
     }
     if (r.ok === true) return null;
     const def = s.serverDefenceRate, hack = hackPower(s);
-    if (r.ok === false && r.text !== "no route" && typeof def === "number" && hack != null && hack < def) {
+    if (r.ok === false && r.text !== "no route" && r.text !== "no HACK tool" && typeof def === "number" && hack != null && hack < def) {
       return `${token}: ${tooStrong(s)}`;
     }
     return `${token}: ${r.tip}`;

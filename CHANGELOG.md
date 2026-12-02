@@ -10,6 +10,12 @@ and uses it as the release notes. Leave out headings that have nothing under the
 
 ## Unreleased
 
+### Fixed
+
+- **No more "unreachable" when the real problem is your HACK program.** If no hacking program is installed in
+  your system, the job tracker and market job marks now say **no HACK tool** and which program you own to install,
+  instead of calling the server unreachable.
+
 ## 1.4.5 (2026-11-30)
 
 ### New

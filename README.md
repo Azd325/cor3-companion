@@ -65,7 +65,8 @@ A small panel you can drag anywhere, minimise or hide. For every job you've take
 
 - **Time left**, and a green **READY** once you can hand it in.
 - A **to-do list** with the IPs, files and logs to handle, with checkboxes and a **copy** button on every IP.
-- **Your access** to each server: admin, access, no access, via 1 hack, no route or maintenance.
+- **Your access** to each server: admin, access, no access, via 1 hack, no route, no HACK tool (when
+  no hacking program is installed in your system) or maintenance.
 - **The route from Home** you can walk right now, e.g. Home → RM7-S4L2 → 10.0.0.7, with the servers you still
   have to hack in orange. It skips servers in maintenance and servers your HACK power can't beat.
 - **Maintenance** times, and each server's defence against your HACK power (**DEF 50 · HACK 42 ✗**). Only
