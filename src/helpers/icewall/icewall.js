@@ -90,7 +90,9 @@
 
     const best = sol.results[0].known;
     const top = sol.results.filter((r) => r.known === best);
-    const sure = top.length === 1 && (best === sol.total || sol.results.length === 1);
+    // Every glyph known means every top spot is a real answer, even when there is more than one.
+    const full = best === sol.total;
+    const sure = full || (top.length === 1 && sol.results.length === 1);
 
     // Show at most 6 equally good candidates so the board doesn't turn into noise.
     top.slice(0, 6).forEach((r, idx) => {
@@ -111,7 +113,7 @@
     label.setAttribute("font-size", "22");
     label.setAttribute("font-family", "monospace");
     label.textContent = sure
-      ? `MATCH${sol.leaked ? " (full board)" : ""}`
+      ? `${top.length > 1 ? `${top.length} MATCHES · any works` : "MATCH"}${sol.leaked ? " (full board)" : ""}`
       : `${sol.results.length} possible · best ${best}/${sol.total} known`;
     g.appendChild(label);
   }

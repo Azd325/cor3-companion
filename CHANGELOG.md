@@ -18,6 +18,8 @@ and uses it as the release notes. Leave out headings that have nothing under the
 
 ### Fixed
 
+- **ICE WALL Break shows every full match in green.** When two spots both match all glyphs, both are now green
+  with **2 MATCHES · any works** instead of yellow, so you know either one breaks the wall.
 - **No more "unreachable" when the real problem is your HACK program.** If no hacking program is installed in
   your system, the job tracker and market job marks now say **no HACK tool** and which program you own to install,
   instead of calling the server unreachable.

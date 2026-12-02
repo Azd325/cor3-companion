@@ -142,7 +142,8 @@ Know whether something is worth it before you spend your credits:
 <img src="store/screenshots/4-ice-wall.png" alt="ICE WALL Break board with possible spots outlined" width="640">
 
 Yellow outlines show where the target pattern can still fit, with the most likely spots first. As glyphs get
-revealed the options shrink, until one turns green with **MATCH**: that's the answer.
+revealed the options shrink, until one turns green with **MATCH**: that's the answer. If more than one spot
+matches every glyph, they all turn green and any of them works.
 
 ## Inventory
 
