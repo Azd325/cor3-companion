@@ -11,12 +11,13 @@ src/
     helpers-list.js      the helpers: id, name, Alt+key, menu text (toolbar menu, top bar, shortcuts)
     core.js              window.__cor3: settings, switch + shortcut, React props, small helpers
     toggles.js           page side of the toolbar menu's switches
-    bridge.js            extension side of the same (isolated world)
+    bridge.js            extension side of the same (isolated world); passes market resets to background.js
+    background.js        background script: market reset alarms and notifications
     msgpack.js           decoder for the game's websocket frames
     socket.js            read-only websocket hook; hands packets to window.__cor3.onPacket
     copy-id.js           copy button next to your player ID on the profile card (always on)
   helpers/
-    icewall/  protocol/  dailyops/  jobs/  loadout/  expeditions/  inventory/  lighter/  topbar/
+    icewall/  protocol/  dailyops/  jobs/  alerts/  loadout/  expeditions/  inventory/  lighter/  topbar/
   popup/                 toolbar menu (popup.html, popup.js, update-check.js)
   icons/                 toolbar icons, made from icon.svg
 scripts/                 build, bump, changelog, sign, make-icons (not shipped)

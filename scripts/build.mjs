@@ -25,13 +25,20 @@ const base = JSON.parse(readFileSync(join(src, "manifest.json"), "utf8"));
 // FIREFOX_UPDATE_URL (set by the GitHub release workflow) lets installed
 // Firefox copies update themselves from the repo's latest release.
 const firefox = structuredClone(base);
+delete firefox.background.service_worker;
 if (process.env.FIREFOX_UPDATE_URL) {
   firefox.browser_specific_settings.gecko.update_url = process.env.FIREFOX_UPDATE_URL;
 }
 
 const targets = {
-  // Chrome rejects nothing here, but it warns about the Firefox-only key.
-  chrome: (() => { const m = structuredClone(base); delete m.browser_specific_settings; return m; })(),
+  // Chrome rejects nothing here, but it warns about the Firefox-only keys
+  // (Firefox runs the background script as a page, Chrome as a service worker).
+  chrome: (() => {
+    const m = structuredClone(base);
+    delete m.browser_specific_settings;
+    delete m.background.scripts;
+    return m;
+  })(),
   firefox,
 };
 

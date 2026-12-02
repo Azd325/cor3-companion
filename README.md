@@ -17,6 +17,7 @@ Free, no account, no tracking. Works in Firefox, Chrome, Edge and Brave.
 | Helper | What it does for you | Key |
 |---|---|---|
 | [Job tracker](#job-tracker) | Your jobs, what's left to do, and the route to every server | Alt+J |
+| [Market reset alerts](#market-reset-alerts) | A browser notification when a market gets new jobs (off until you want it) | Alt+N |
 | [Expeditions](#expeditions) | Clear risk and reward numbers on every decision, and real death odds | Alt+E |
 | [Loadout & market](#loadout--market) | Whether a part or program is an upgrade before you buy it | Alt+L |
 | [ICE WALL Break](#ice-wall-break) | Where the pattern can still fit, until only the answer is left | Alt+H |
@@ -97,6 +98,17 @@ On the market, every job card gets a green ✓ when you can do the job now or a 
 server your HACK can't beat or a file to decrypt with no DECRYPT program installed.
 
 *Tip:* open the network map and your Loadout once, so the tracker knows the routes and your program strengths.
+
+## Market reset alerts
+
+A browser notification the moment a market's jobs reset: **SOYUZ market: new jobs. Next reset in 10h.** It works
+with the game in a background tab, and even with the game closed, as long as your browser is running. Click the
+notification to jump back to the game.
+
+It uses the job resets the tracker already knows, so open each market once. Off until you want it: switch it on
+from the extension's icon in the toolbar, and your browser asks once to allow notifications. After that,
+**Alt+N** or the top bar's **Helpers** menu switch it on and off too. If your computer sleeps through a reset, the
+notification comes when it wakes up. After a browser restart, open the game once to set the alerts again.
 
 ## Expeditions
 
@@ -191,7 +203,8 @@ cuts off with "…". It's always there and needs no switch.
 
 - It only reads what the game already sends to your browser, and it **never sends anything to the game**.
 - It never clicks or plays for you. The one thing it fills in is the Signal Decode code box, which you confirm.
-- No account, no tracking, no data collection. It only runs on cor3.gg. See the [privacy policy](PRIVACY.md).
+- No account, no tracking, no data collection. It only runs on cor3.gg. The one extra permission, notifications,
+  is only asked for when you switch on market reset alerts. See the [privacy policy](PRIVACY.md).
 
 ## Questions
 

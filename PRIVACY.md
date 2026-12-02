@@ -1,6 +1,6 @@
 # Privacy policy
 
-*COR3 Companion, last updated 19 November 2026*
+*COR3 Companion, last updated 2 December 2026*
 
 COR3 Companion is a browser extension that adds helpers to the cor3.gg game. It collects no personal
 data, and it has no account, analytics, ads or tracking.
@@ -19,6 +19,12 @@ data, and it has no account, analytics, ads or tracking.
   cor3.gg, so the helpers work as soon as you open the game again. Expedition and stash data is dropped
   after a day. None of it ever leaves your computer.
 - Uninstalling the extension, or clearing cor3.gg's site data, removes them.
+
+## Notifications
+
+- Only if you switch on market reset alerts, the extension asks your browser for permission to show
+  notifications. The next reset time and name of each market you've opened are then handed to the extension's
+  own background script, which sets an alarm for each in your browser. Nothing leaves your computer.
 
 ## Network requests
 

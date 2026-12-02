@@ -10,6 +10,12 @@ and uses it as the release notes. Leave out headings that have nothing under the
 
 ## Unreleased
 
+### New
+
+- **Market reset alerts (Alt+N).** A browser notification when a market you've opened gets new jobs
+  (**SOYUZ market: new jobs**), even with the game in a background tab or closed. Off until you switch it on from
+  the extension's icon; your browser asks once to allow notifications.
+
 ### Fixed
 
 - **No more "unreachable" when the real problem is your HACK program.** If no hacking program is installed in

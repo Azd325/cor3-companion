@@ -75,6 +75,15 @@ async function refresh() {
 for (const li of rows) {
   li.querySelector(".sw").addEventListener("click", async (e) => {
     const on = e.currentTarget.getAttribute("aria-checked") !== "true";
+    // Market reset alerts need the browser's OK to show notifications. Asked
+    // straight from the click (browsers only allow it then). If the menu
+    // closes while the browser asks, the background script switches the
+    // alerts on once allowed.
+    if (li.dataset.id === "alerts" && on) {
+      let ok = false;
+      try { ok = await api.permissions.request({ permissions: ["notifications"] }); } catch (_) {}
+      if (!ok) return;
+    }
     let reply = null;
     for (const t of tabs) {
       const r = await send(t, { type: "set", id: li.dataset.id, on });

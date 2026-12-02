@@ -17,6 +17,18 @@
       "32": "icons/icon-32.png"
     }
   },
+  "permissions": [
+    "alarms"
+  ],
+  "optional_permissions": [
+    "notifications"
+  ],
+  "background": {
+    "service_worker": "shared/background.js",
+    "scripts": [
+      "shared/background.js"
+    ]
+  },
   "host_permissions": [
     "*://cor3.gg/*",
     "*://*.cor3.gg/*"
@@ -54,6 +66,7 @@
         "helpers/icewall/icewall.js",
         "helpers/protocol/protocol.js",
         "helpers/dailyops/dailyops.js",
+        "helpers/alerts/alerts.js",
         "helpers/expeditions/expeditions.js",
         "helpers/inventory/drone.js",
         "helpers/inventory/inventory.js",

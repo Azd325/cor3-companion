@@ -12,6 +12,8 @@ globalThis.__cor3Helpers = [
     desc: "Marks the bad log lines and decodes the signal, typing in the code." },
   { id: "jobs", name: "Job tracker", key: "J", net: true,
     desc: "Panel with your taken jobs, to-dos, server access and routes; ✓ or ✗ on market jobs." },
+  { id: "alerts", name: "Market reset alerts", key: "N",
+    desc: "A browser notification when a market you've opened gets new jobs, even with the game in the background." },
   { id: "loadout", name: "Loadout & market", key: "L", net: true,
     desc: "Shows what programs and hardware do to your setup, and the best upgrade." },
   { id: "expeditions", name: "Expeditions", key: "E", net: true,

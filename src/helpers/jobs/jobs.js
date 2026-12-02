@@ -79,6 +79,12 @@
     return n.fresh ? `new jobs${left ? `, next reset in ${left}` : ""}` : left ? `jobs reset in ${left}` : "";
   }
   window.__cor3JobTracker.resets = resets;
+  // The next job reset of every market you've opened, with its cycle, for
+  // the reset alerts (helpers/alerts): [{ id, name, at (ms), cycle (ms, 0 if unknown) }].
+  window.__cor3JobTracker.schedule = () => Object.values(state.markets).map((m) => {
+    const n = nextReset(m);
+    return n.at ? { id: m.id, name: marketName(m), at: n.at, cycle: cycleOf(m) } : null;
+  }).filter(Boolean);
 
   const isJob = (o) => o && typeof o === "object" && ["TAKEN", "COMPLETED", "FAILED"].includes(o.status) &&
     ("conditions" in o || "relatedServers" in o) && o.id != null;
