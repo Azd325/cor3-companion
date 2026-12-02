@@ -2,17 +2,14 @@
 // Helpers menu and the shortcuts are built from: id, name, Alt+key, and the
 // line the toolbar menu shows under the name. net: true marks the helpers
 // that read the game's data (they're flagged when the game's messages change).
+// parent marks an option of another helper: shown under it, with no shortcut.
 // Loaded in the page (before the helpers) and in the toolbar menu.
 globalThis.__cor3Helpers = [
-  { id: "icewall", name: "ICE WALL Break", key: "H",
-    desc: "Outlines where the target pattern can still fit." },
-  { id: "protocol", name: "Protocol solver", key: "P",
-    desc: "Best next move in the cleaner-bot protocol minigame." },
-  { id: "dailyops", name: "Daily ops", key: "D",
-    desc: "Marks the bad log lines and decodes the signal, typing in the code." },
+  { id: "minigames", name: "Minigame solvers", key: "H",
+    desc: "ICE WALL Break, the protocol minigame and daily ops: shows the answer or best next move while one is open." },
   { id: "jobs", name: "Job tracker", key: "J", net: true,
     desc: "Panel with your taken jobs, to-dos, server access and routes; ✓ or ✗ on market jobs." },
-  { id: "alerts", name: "Market reset alerts", key: "N",
+  { id: "alerts", name: "Notify on reset", parent: "jobs",
     desc: "A browser notification when a market you've opened gets new jobs, even with the game in the background." },
   { id: "loadout", name: "Loadout & market", key: "L", net: true,
     desc: "Shows what programs and hardware do to your setup, and the best upgrade." },

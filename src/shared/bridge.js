@@ -23,7 +23,7 @@
     });
   }
 
-  // Market reset alerts (helpers/alerts): the page hands over the next reset
+  // Market reset alerts (helpers/jobs/alerts.js): the page hands over the next reset
   // of each market; the background script sets the alarms and shows the
   // notifications. Only plain, checked values go on.
   window.addEventListener("message", (e) => {

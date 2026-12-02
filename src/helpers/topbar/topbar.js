@@ -6,7 +6,7 @@
 (() => {
   "use strict";
 
-  const { esc, toMs, load, save: store, shadowHost, setHTML } = window.__cor3;
+  const { esc, toMs, left, load, save: store, shadowHost, setHTML } = window.__cor3;
   const STORE_KEY = "cor3-topbar";
   const state = load(STORE_KEY, { open: true, min: false });
   const save = () => store(STORE_KEY, state);
@@ -16,17 +16,6 @@
   const toggles = () => window.__cor3Toggles || {};
 
   // ---------- data ----------
-  // "1h 05m", "42m", "4m 30s", "40s"; null when unknown or past.
-  function left(v) {
-    const ms = toMs(v) - Date.now();
-    if (!(ms > 0)) return null;
-    const s = Math.floor(ms / 1000), h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60);
-    if (h) return `${h}h ${String(m).padStart(2, "0")}m`;
-    if (m >= 10) return `${m}m`;
-    if (m) return `${m}m ${String(s % 60).padStart(2, "0")}s`;
-    return `${s}s`;
-  }
-
   function jobsInfo() {
     const st = window.__cor3JobTracker?.state;
     if (!st) return null;
@@ -36,8 +25,7 @@
     const next = taken.filter((j) => !j.canComplete && toMs(j.endTime) > Date.now())
       .sort((a, b) => toMs(a.endTime) - toMs(b.endTime))[0];
     return { taken: taken.length, ready, nextMs: next ? toMs(next.endTime) - Date.now() : null,
-             next: next ? left(next.endTime) : null, reset: left(st.market?.resetAt),
-             resets: window.__cor3JobTracker.resets?.() || [] };
+             next: next ? left(next.endTime) : null };
   }
 
   function decisionInfo() {
@@ -92,6 +80,7 @@
     .row { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 8px; width: 100%;
            padding: 5px 10px; cursor: pointer; }
     .row:hover { background: #10222b; }
+    .row.sub { padding-left: 26px; }
     .row .n { flex: 1; }
     .row kbd { color: #5df0a0; font: inherit; font-size: 10px; }
     .sw { width: 26px; height: 14px; border-radius: 7px; border: 1px solid #2d4a55; background: #16262e; position: relative; }
@@ -147,7 +136,7 @@
 
     const j = jobsInfo();
     // Job resets of every market you've opened, one per line, for hovering.
-    const rs = j ? j.resets : [];
+    const rs = window.__cor3Markets?.resets() || [];
     const resetTip = rs.length ? "\nJob resets:\n" + rs.map((r) =>
       `${r.name}${r.server && r.server !== r.name ? ` (${r.server})` : ""}: ${r.fresh ? `new jobs${r.left ? `, next ${r.left}` : ""}` : r.left || "?"}`).join("\n") : "";
     // Markets with new jobs; one you haven't opened for a day stops showing here.
@@ -160,8 +149,6 @@
       parts.push(`<button class="seg" data-act="jobs" title="${esc("Open the job tracker" + resetTip)}">${txt}</button>`);
     } else if (upcoming && !fresh.length) {
       parts.push(`<span class="seg dim" title="${esc("When a market's jobs reset next" + resetTip)}">Jobs reset ${esc(upcoming.name)} ${upcoming.left}</span>`);
-    } else if (j && j.reset && !rs.length) {
-      parts.push(`<span class="seg dim" title="When the market's jobs reset">Jobs reset ${j.reset}</span>`);
     }
     // A market whose jobs reset since you last opened it.
     if (fresh.length) {
@@ -198,13 +185,14 @@
   function menuHtml() {
     const t = toggles();
     const warn = window.__cor3.warnings();
-    return HELPERS.filter(({ id }) => t[id]).map(({ id, name, key }) => {
+    return HELPERS.filter(({ id }) => t[id]).map(({ id, name, key, parent }) => {
       let on = false;
       try { on = !!t[id].get(); } catch (_) {}
       const w = warn[id]
         ? ` <span class="warn" title="The game's ${esc(warn[id])} changed. This helper may show wrong or no info until COR3 Companion is updated.">&#9888;</span>`
         : "";
-      return `<button class="row" data-id="${id}"><span class="sw ${on ? "on" : ""}"></span><span class="n">${esc(name)}${w}</span><kbd>Alt+${key}</kbd></button>`;
+      // An option of the helper above it: indented, no shortcut of its own.
+      return `<button class="row${parent ? " sub" : ""}" data-id="${id}"><span class="sw ${on ? "on" : ""}"></span><span class="n">${esc(name)}${w}</span>${key ? `<kbd>Alt+${key}</kbd>` : ""}</button>`;
     }).join("");
   }
 
@@ -287,6 +275,6 @@
 
   // Countdowns tick once a second; new jobs, decisions or warnings show at once.
   window.__cor3.every(1000, () => render(false), "cor3 topbar");
-  for (const topic of ["jobs", "expeditions", "health"]) window.__cor3.on(topic, () => render(false));
+  for (const topic of ["jobs", "markets", "expeditions", "health"]) window.__cor3.on(topic, () => render(false));
   render(true);
 })();

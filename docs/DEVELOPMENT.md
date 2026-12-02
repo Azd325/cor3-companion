@@ -8,16 +8,21 @@ Everything that ships in the extension lives in `src/`, one folder per helper:
 src/
   manifest.json
   shared/                code every helper uses
-    helpers-list.js      the helpers: id, name, Alt+key, menu text (toolbar menu, top bar, shortcuts)
+    helpers-list.js      the helpers: id, name, Alt+key, menu text (toolbar menu, top bar, shortcuts);
+                         an entry with parent is an option shown under that helper, with no shortcut
     core.js              window.__cor3: settings, switch + shortcut, React props, small helpers
     toggles.js           page side of the toolbar menu's switches
     bridge.js            extension side of the same (isolated world); passes market resets to background.js
     background.js        background script: market reset alarms and notifications
     msgpack.js           decoder for the game's websocket frames
     socket.js            read-only websocket hook; hands packets to window.__cor3.onPacket
+    network.js           window.__cor3Net: servers, map links, routes and whether you can get into a server
+    markets.js           window.__cor3Markets: each market's job resets, counted forward by its cycle
     copy-id.js           copy button next to your player ID on the profile card (always on)
   helpers/
-    icewall/  protocol/  dailyops/  jobs/  alerts/  loadout/  expeditions/  inventory/  lighter/  topbar/
+    minigames/           one switch (minigames.js) for icewall.js, protocol.js, dailyops.js
+    jobs/                job panel (jobs.js) and its Notify on reset option (alerts.js)
+    loadout/  expeditions/  inventory/  lighter/  topbar/
   popup/                 toolbar menu (popup.html, popup.js, update-check.js)
   icons/                 toolbar icons, made from icon.svg
 scripts/                 build, bump, changelog, sign, make-icons (not shipped)
@@ -33,13 +38,15 @@ A new helper:
 2. Add it to `src/shared/helpers-list.js`. The toolbar menu, the top bar's Helpers menu and the
    shortcut come from that list.
 3. In the script, register its switch with `window.__cor3.helper("<id>", get, set)` and read game data
-   with `window.__cor3.onPacket(fn)`.
+   with `window.__cor3.onData(visit, done)`.
 
 ### Shared tools in `window.__cor3` (core.js)
 
 | Call | Use |
 |---|---|
-| `onPacket(fn)` | every decoded websocket packet (socket.js hooks the socket once for everyone) |
+| `onData(visit, done)` | the game's data: each packet is walked once for every helper, `visit(obj)` gets every object in it, `done()` runs after each packet (save and redraw there) |
+| `onPacket(fn)` | every decoded websocket packet as a whole (socket.js hooks the socket once for everyone); prefer `onData` |
+| `left(time)` | time left as "1h 05m", "42m", "4m 30s" or "40s"; `null` when unknown or past |
 | `onDom(fn, gapMs?)` | runs `fn` soon after the game changes the page; one shared observer, ignores our own `cor3-…` nodes, skips hidden tabs. Use it instead of polling the page on a timer |
 | `copyText(text)` | copy to the clipboard (with a fallback for pages that block it); resolves `true` or `false` |
 | `every(ms, fn, tag)` | a timer that skips while the tab is hidden; only for countdowns and the minigame boards |

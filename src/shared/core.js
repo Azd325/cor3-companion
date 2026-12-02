@@ -22,6 +22,27 @@
   document.addEventListener("visibilitychange", () => { if (document.hidden) flush(); });
 
   const topics = {}, queuedTopics = new Set();
+
+  // The shared walk over each packet (onData).
+  const readers = [];
+  function walk(node, depth) {
+    if (!node || typeof node !== "object" || depth > 10 || node instanceof Uint8Array || node instanceof Date) return;
+    if (Array.isArray(node)) { for (const x of node) walk(x, depth + 1); return; }
+    for (const r of readers) {
+      try { r.visit(node); } catch (e) { console.warn("[cor3 helper]", e); }
+    }
+    for (const k in node) {
+      const v = node[k];
+      if (v && typeof v === "object") walk(v, depth + 1);
+    }
+  }
+  function walkPacket(data) {
+    walk(data, 0);
+    for (const r of readers) {
+      if (!r.done) continue;
+      try { r.done(); } catch (e) { console.warn("[cor3 helper]", e); }
+    }
+  }
   const checks = new Map();
 
   // The shared page watcher (onDom). Our own notes, marks and overlays have
@@ -202,7 +223,7 @@
     helper(id, get, set) {
       toggles[id] = { get, set };
       const info = (window.__cor3Helpers || []).find((h) => h.id === id);
-      const key = info && info.key.toLowerCase();
+      const key = info && info.key && info.key.toLowerCase();
       if (!key) return;
       window.addEventListener("keydown", (e) => {
         if (e.altKey && !e.ctrlKey && !e.metaKey && e.key.toLowerCase() === key) {
@@ -216,6 +237,14 @@
     // Every decoded websocket packet goes to these (see socket.js).
     onPacket(fn) {
       (window.__cor3PacketListeners = window.__cor3PacketListeners || []).push(fn);
+    },
+    // The game's data, one object at a time: every packet is walked once for
+    // all helpers, and visit(obj) gets each object in it (parents before
+    // children; arrays are walked, not passed). done() runs after each packet,
+    // for saving and redrawing once.
+    onData(visit, done) {
+      if (!readers.length) cor3.onPacket(walkPacket);
+      readers.push({ visit, done });
     },
 
     // The React fiber behind a DOM element, and a walk up its tree until
@@ -258,6 +287,17 @@
       return true;
     },
     esc: (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])),
+
+    // Time left until v: "1h 05m", "42m", "4m 30s", "40s"; null when unknown or past.
+    left(v) {
+      const ms = cor3.toMs(v) - Date.now();
+      if (!(ms > 0)) return null;
+      const s = Math.floor(ms / 1000), h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60);
+      if (h) return `${h}h ${String(m).padStart(2, "0")}m`;
+      if (m >= 10) return `${m}m`;
+      if (m) return `${m}m ${String(s % 60).padStart(2, "0")}s`;
+      return `${s}s`;
+    },
 
     // Game times arrive as Date (msgpack) or ISO strings (JSON / localStorage).
     toMs(v) {

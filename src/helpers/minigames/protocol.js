@@ -3,14 +3,12 @@
 // Cipher) and after each attempt says how many fields are wrong. This helper
 // reads the minigame's log and shows the best next move inside the window,
 // with the fields you still have to change outlined. You set them yourself:
-// it never presses a key or sends anything. Alt+P or the menus toggle it.
+// it never presses a key or sends anything. Alt+H (Minigame solvers) or the menus toggle it.
 (() => {
   "use strict";
-  const { load, save, color } = window.__cor3;
+  const { color } = window.__cor3;
 
   const NOTE_CLASS = "cor3-proto-note", MARK_ATTR = "data-cor3-proto";
-  const STORE_KEY = "cor3-protocol-helper";
-  const state = load(STORE_KEY, { enabled: true });
 
   // ---------- solver ----------
   // Candidates are indices into `combos`; a combo is one option index per field.
@@ -189,7 +187,7 @@
   let lastKey = "", lastLog = "";
   function tick() {
     const win = findWindow();
-    if (!state.enabled || !win) { if (lastKey) { clear(); lastKey = ""; } return; }
+    if (!win) { if (lastKey) { clear(); lastKey = ""; } return; }
     const log = logOf(win);
     if (!log) return;
     const buttons = fieldButtons(win);
@@ -246,13 +244,7 @@
   }
 
   // ---------- on/off ----------
-  window.__cor3.helper("protocol", () => state.enabled, (on) => {
-    state.enabled = on;
-    save(STORE_KEY, state);
-    lastKey = "";
-    if (!on) clear(); else tick();
-  });
+  // The minigame switch (minigames.js) runs this while the window is open.
   window.__cor3Protocol = { makeSolver, readLog };
-
-  window.__cor3.every(250, tick, "COR3 protocol");
+  window.__cor3Minigames?.add({ open: () => !!findWindow(), tick, clear() { clear(); lastKey = ""; } });
 })();

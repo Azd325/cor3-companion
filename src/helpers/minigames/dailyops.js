@@ -6,14 +6,12 @@
 //   encoding to pick, and types the code into the code box. You press
 //   Confirm yourself.
 // It only reads what is on screen (nothing hidden) and never presses a
-// button or sends anything. Alt+D or the menus toggle it.
+// button or sends anything. Alt+H (Minigame solvers) or the menus toggle it.
 (() => {
   "use strict";
-  const { load, save, color, esc } = window.__cor3;
+  const { color, esc } = window.__cor3;
 
   const NOTE_CLASS = "cor3-daily-note", MARK_ATTR = "data-cor3-daily";
-  const STORE_KEY = "cor3-dailyops-helper";
-  const state = load(STORE_KEY, { enabled: true });
 
   // ---------- System Log Integrity ----------
   // A good line: "[HH:MM:SS] TYPE /sector=1-256 /status=OK|WARN|ERROR".
@@ -224,20 +222,12 @@
     marks = new Map(); nextMarks = new Map(); notes = [];
   }
 
-  function tick() {
-    if (!state.enabled) return;
-    logStep();
-    signalStep();
-    flush();
-  }
-
   // ---------- on/off ----------
-  window.__cor3.helper("dailyops", () => state.enabled, (on) => {
-    state.enabled = on;
-    save(STORE_KEY, state);
-    if (!on) clear(); else tick();
-  });
+  // The minigame switch (minigames.js) runs this while a puzzle is on screen.
   window.__cor3DailyOps = { checkLine, decodeSignal };
-
-  window.__cor3.every(300, tick, "COR3 daily ops");
+  window.__cor3Minigames?.add({
+    open: () => !!document.querySelector(".log-entries, .pulse-timeline"),
+    tick() { logStep(); signalStep(); flush(); },
+    clear,
+  });
 })();

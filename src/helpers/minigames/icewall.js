@@ -8,8 +8,6 @@
   const W = 63, F = 54, T = 31.5;
   const NS = "http://www.w3.org/2000/svg";
   const OVERLAY_ID = "iwb-helper-overlay";
-  const STORE_KEY = "cor3-icewall-helper";
-  const state = window.__cor3.load(STORE_KEY, { enabled: true });
 
   function triPoints(cell, gridHeight) {
     const a = 2 * cell.row + 1;
@@ -86,7 +84,7 @@
       svg.appendChild(g);
     }
     g.textContent = "";
-    if (!state.enabled || !sol || !sol.results.length) return;
+    if (!sol || !sol.results.length) return;
 
     const best = sol.results[0].known;
     const top = sol.results.filter((r) => r.known === best);
@@ -118,24 +116,15 @@
     g.appendChild(label);
   }
 
-  function tick() {
-    const svg = document.querySelector('svg[data-component-name="WallBoard"]');
-    if (!svg) return;
-    try {
+  const board = () => document.querySelector('svg[data-component-name="WallBoard"]');
+  // The minigame switch (minigames.js) runs this while the board is on screen.
+  window.__cor3Minigames?.add({
+    open: () => !!board(),
+    tick() {
+      const svg = board();
       const props = getBoardProps(svg);
       draw(svg, props && solve(props));
-    } catch (e) {
-      console.warn("[ICE WALL helper]", e);
-    }
-  }
-
-  // Alt+H or the toolbar menu toggles the overlay.
-  window.__cor3.helper("icewall", () => state.enabled, (on) => {
-    state.enabled = on;
-    window.__cor3.save(STORE_KEY, state);
-    tick();
+    },
+    clear() { document.getElementById(OVERLAY_ID)?.remove(); },
   });
-
-  // The board is only on screen; look at it 4 times a second, not while the tab is hidden.
-  window.__cor3.every(250, tick, "ICE WALL helper");
 })();

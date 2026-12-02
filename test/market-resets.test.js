@@ -1,29 +1,12 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
-const { readFileSync } = require("node:fs");
-const { join } = require("node:path");
-const vm = require("node:vm");
 
-const src = readFileSync(join(__dirname, "..", "src/helpers/jobs/jobs.js"), "utf8");
+const { loadPage } = require("./page.js");
 
-// Loads the job tracker with a stubbed page and returns a packet feeder.
-function loadJobs() {
-  let feed = null;
-  const window = {
-    __cor3: {
-      esc: (s) => String(s),
-      toMs: (v) => (typeof v === "string" ? Date.parse(v) : typeof v === "number" ? v : NaN),
-      load: (_, d) => ({ ...d, panel: { ...d.panel, open: false } }),
-      saveSoon() {}, shadowHost() {}, setHTML() {}, check() {}, shape() {}, findProps() {},
-      onPacket: (fn) => { feed = fn; },
-      helper() {}, every() {}, onDom() {}, emit() {}, copyText() {},
-      color: {},
-    },
-  };
-  const document = { readyState: "complete", addEventListener() {}, querySelectorAll: () => [], body: null };
-  window.window = window;
-  vm.runInNewContext(src, { window, document, console }, { filename: "jobs.js" });
-  return { feed, jt: window.__cor3JobTracker };
+// Network map, market resets and the job tracker in a stubbed page.
+function loadJobs(storage) {
+  const { window, feed } = loadPage(["src/shared/network.js", "src/shared/markets.js", "src/helpers/jobs/jobs.js"], { storage });
+  return { feed, jt: window.__cor3Markets, net: window.__cor3Net };
 }
 
 const iso = (ms) => new Date(Date.now() + ms).toISOString();
@@ -59,7 +42,7 @@ test("a passed reset shows as new jobs, first", () => {
 });
 
 test("map servers link to their market by marketId", () => {
-  const { feed, jt } = loadJobs();
+  const { feed, jt, net } = loadJobs();
   feed({ data: ["map", { event: { action: "get.map" }, data: { servers: [
     { id: "s1", serverIp: "10.0.0.9", serverName: "SRM7-M", isAccessible: true, marketId: "m1" },
   ], connections: [] } }] });
@@ -67,7 +50,7 @@ test("map servers link to their market by marketId", () => {
   feed(ev("get.jobs", { jobs: [], nextJobsResetAt: iso(600e3) }));
   const [r] = jt.resets();
   assert.equal(r.name, "SRM7-M"); // no market name yet: falls back to the server's name
-  assert.equal(jt.state.servers["10.0.0.9"].marketId, "m1");
+  assert.equal(net.servers["10.0.0.9"].marketId, "m1");
 });
 
 test("a passed reset is counted forward by the market's cycle", () => {
@@ -88,4 +71,22 @@ test("the cycle is learned from two reset times", () => {
   feed(ev("get.jobs", { jobs: [], nextJobsResetAt: iso(-2 * 3600e3) }));
   const [r] = jt.resets();
   assert.ok(Math.abs(r.ms - 5 * 3600e3) < 5000); // 7h cycle: -2h + 7h
+});
+
+test("markets and servers saved by the old job tracker carry over", () => {
+  const { jt, net } = loadJobs({
+    "cor3-job-tracker": { jobs: {}, servers: { "10.0.0.9": { id: "s1", serverIp: "10.0.0.9", serverName: "SRM7-M", marketId: "m1" } },
+      markets: { m1: { id: "m1", name: "SOYUZ", resetAt: iso(600e3) } } },
+  });
+  assert.equal(net.servers["10.0.0.9"].serverName, "SRM7-M");
+  assert.equal(jt.resets()[0].name, "SOYUZ");
+});
+
+test("the reset alerts get every market's next reset and cycle", () => {
+  const { feed, jt } = loadJobs();
+  feed(ev("get.options", { market: { id: "h", marketName: "HOME" } }));
+  feed(ev("get.jobs", { jobs: [], nextJobsResetAt: iso(600e3) }));
+  const [s] = jt.schedule();
+  assert.equal(s.name, "HOME");
+  assert.equal(s.cycle, 6 * 3600e3);
 });

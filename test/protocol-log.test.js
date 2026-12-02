@@ -5,7 +5,7 @@ const { join } = require("node:path");
 const vm = require("node:vm");
 
 const root = join(__dirname, "..");
-const src = readFileSync(join(root, "src/helpers/protocol/protocol.js"), "utf8");
+const src = readFileSync(join(root, "src/helpers/minigames/protocol.js"), "utf8");
 
 function loadProtocol() {
   const window = {
