@@ -598,8 +598,12 @@
       // No links known yet: fall back to what the game says.
       return s.isReachable
         ? { ok: target, cls: "bad", text: "no access", tip: "no access" }
-        : { ok: null, cls: "bad", text: "unreachable", tip: "unreachable; open the network map to work out a route" +
-            (installed() ? "" : ", and your Loadout so the tracker can check your HACK programs") };
+        // The game's "not reachable" alone doesn't mean you can't get there:
+        // with a HACK program you may hack your way in. Only the map's links
+        // tell, so ask for the map instead of saying "unreachable".
+        : { ok: null, cls: "warn", text: "? open map",
+            tip: "no direct way in yet; open the network map once so the tracker can look for a route through servers you can hack" +
+              (installed() ? "" : ", and your Loadout so it can check your HACK programs") };
     }
     const adj = neighbours();
     let unsure = false;
