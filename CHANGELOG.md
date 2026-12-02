@@ -10,6 +10,12 @@ and uses it as the release notes. Leave out headings that have nothing under the
 
 ## Unreleased
 
+### New
+
+- **Market reset alerts (Alt+N).** A browser notification when a market you've opened gets new jobs
+  (**SOYUZ market: new jobs**), even with the game in a background tab or closed. Off until you switch it on from
+  the extension's icon; your browser asks once to allow notifications.
+
 ### Fixed
 
 - **ICE WALL Break shows every full match in green.** When two spots both match all glyphs, both are now green
