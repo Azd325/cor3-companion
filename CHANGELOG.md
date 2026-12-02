@@ -18,6 +18,8 @@ and uses it as the release notes. Leave out headings that have nothing under the
 - **"Unreachable" is gone from the job tracker.** A server the game can't reach directly may still be reachable by
   hacking through others, so before the tracker has seen your network map it now shows **? open map** instead. Once
   it has, it works out the route as before.
+- **Routes no longer depend on spotting your Home server.** The tracker now works out routes from every server you
+  already have access to, so a server next to one of yours that your HACK beats shows as doable.
 
 ## 1.4.5 (2026-11-30)
 

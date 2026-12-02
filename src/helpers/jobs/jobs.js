@@ -22,7 +22,7 @@
   const STORE_KEY = "cor3-job-tracker";
   const state = load(STORE_KEY, { jobs: {}, servers: {}, checks: {}, auto: {}, panel: { x: 20, y: 80, open: true, min: false } });
   // Raw copies of the last job lists, for checking in the console (window.__cor3JobTracker).
-  const debug = { lastJobs: null, lastRecentJobs: null, market: [] };
+  const debug = { lastJobs: null, lastRecentJobs: null, market: [], lastMap: null };
   // The market's current offers by id, for checking each job card.
   const offers = new Map();
   if (!state.auto) state.auto = {};
@@ -160,18 +160,21 @@
         (node.servers.some((s) => s && typeof s.serverIp === "string" && s.id != null) &&
          (!node.connections.length || node.connections.some((c) => c && "serverA" in c && "serverB" in c))),
         shape(node.servers[0]));
+      debug.lastMap = { servers: node.servers.slice(0, 5), connections: node.connections.slice(0, 5) };
       const ip = {};
       let home = null;
       for (const s of node.servers) {
         if (!s || s.id == null || typeof s.serverIp !== "string") continue;
         ip[s.id] = s.serverIp;
-        if (s.serverTypeName === "Home" || s.serverName === "Home Server") home = s.serverIp;
+        ip[s.serverIp] = s.serverIp;
+        if (s.isHome === true || /^home\b/i.test(String(s.serverTypeName || "")) || /^home\b/i.test(String(s.serverName || ""))) home = s.serverIp;
       }
       const links = [];
       for (const c of node.connections) {
         if (c && ip[c.serverA] && ip[c.serverB]) links.push([ip[c.serverA], ip[c.serverB]]);
       }
-      if (home && links.length) { state.net = { home, links, at: Date.now() }; changed = true; }
+      // Home isn't needed: routes start from every server you have access to.
+      if (links.length) { state.net = { home, links, at: Date.now() }; changed = true; }
     }
     if (Array.isArray(node.jobs)) {
       // Offers in the market's job tab (not taken yet).
@@ -561,11 +564,19 @@
     }
     return adj;
   }
-  // Cheapest route from Home to target (IPs, Home and target included), or
-  // null. With pass = () => true it finds the shortest route of all.
+  // Where routes start: Home and every server you have access to.
+  const isStart = (ip) => ip === state.net?.home || !!state.servers[ip]?.isAccessible || !!state.servers[ip]?.hasAdminAccess;
+  function starts() {
+    const out = Object.keys(state.servers).filter(isStart);
+    if (state.net?.home && !out.includes(state.net.home)) out.push(state.net.home);
+    return out;
+  }
+  // Cheapest route to target from a server you already have (IPs, start and
+  // target included), or null. With pass = () => true it finds the shortest
+  // route of all.
   function cheapest(target, adj, pass) {
-    const home = state.net.home;
-    const dist = { [home]: 0 }, prev = {}, done = new Set();
+    const dist = {}, prev = {}, done = new Set();
+    for (const ip of starts()) dist[ip] = 0;
     for (;;) {
       let cur = null;
       for (const k in dist) if (!done.has(k) && (cur == null || dist[k] < dist[cur])) cur = k;
@@ -580,7 +591,7 @@
       }
     }
     const path = [target];
-    while (path[0] !== home) path.unshift(prev[path[0]]);
+    while (prev[path[0]] != null) path.unshift(prev[path[0]]);
     return path;
   }
 
@@ -594,7 +605,7 @@
     if (noHackTool()) return { ok: false, cls: "bad", text: "no HACK tool", tip: noHackTip() };
     const target = canHack(s);
     const hackTip = target == null ? "open your Loadout to compare its defence with your HACK power" : "";
-    if (!state.net?.home || !state.servers[state.net.home]) {
+    if (!state.net?.links?.length || !starts().length) {
       // No links known yet: fall back to what the game says.
       return s.isReachable
         ? { ok: target, cls: "bad", text: "no access", tip: "no access" }
@@ -602,7 +613,7 @@
         // with a HACK program you may hack your way in. Only the map's links
         // tell, so ask for the map instead of saying "unreachable".
         : { ok: null, cls: "warn", text: "? open map",
-            tip: "no direct way in yet; open the network map once so the tracker can look for a route through servers you can hack" +
+            tip: "no direct way in yet; open (or close and reopen) the network map so the tracker can look for a route through servers you can hack" +
               (installed() ? "" : ", and your Loadout so it can check your HACK programs") };
     }
     const adj = neighbours();
@@ -610,7 +621,7 @@
     const route = cheapest(s.serverIp, adj, (ip) => {
       const h = state.servers[ip];
       if (!h || inMaint(h)) return null;
-      if (h.isAccessible || ip === state.net.home) return 1;
+      if (isStart(ip)) return 1;
       const c = canHack(h);
       if (c === false) return null;
       if (c == null) unsure = true;
@@ -619,7 +630,7 @@
     if (!route) {
       // Name the first server that blocks the shortest route.
       const any = cheapest(s.serverIp, adj, () => 1);
-      let why = "no route from Home on your network map";
+      let why = "no route from your servers on your network map";
       for (const ip of (any || []).slice(1, -1)) {
         const h = state.servers[ip];
         if (!h) continue;
@@ -628,7 +639,7 @@
       }
       return { ok: false, cls: "bad", text: "no route", tip: why };
     }
-    const hops = route.slice(1, -1).filter((ip) => !state.servers[ip]?.isAccessible && ip !== state.net.home);
+    const hops = route.slice(1, -1).filter((ip) => !isStart(ip));
     const ok = target === false ? false : unsure || target == null ? null : true;
     const text = s.isReachable || !hops.length ? "no access" : `via ${hops.length} hack${hops.length > 1 ? "s" : ""}`;
     const tip = (hops.length ? `hack on the way: ${hops.map((ip) => state.servers[ip]?.serverName || ip).join(", ")}` : "reachable, no access yet") +
@@ -642,7 +653,7 @@
     return route.map((ip, i) => {
       const s = state.servers[ip] || {};
       const mk = i && i < route.length - 1 && marketOf(s);
-      const name = esc(i === 0 ? "Home" : s.serverName || ip) + (mk ? ` <span class="mk">(${esc(marketName(mk))} market)</span>` : "");
+      const name = esc(ip === state.net?.home ? "Home" : s.serverName || ip) + (mk ? ` <span class="mk">(${esc(marketName(mk))} market)</span>` : "");
       return i && i < route.length - 1 && !s.isAccessible ? `<span class="hop">${name}</span>` : name;
     }).join(" &rarr; ");
   }
