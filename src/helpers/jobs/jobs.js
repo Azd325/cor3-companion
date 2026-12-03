@@ -182,7 +182,7 @@
         const act = btn.dataset.act;
         if (act === "min") state.panel.min = !state.panel.min;
         if (act === "close") state.panel.open = false;
-        if (act === "clear") { state.jobs = {}; state.checks = {}; state.auto = {}; }
+        if (act === "clear") { state.jobs = {}; state.checks = {}; state.auto = {}; window.__cor3.emit("jobs"); }
         save(); render();
       }
     });
@@ -191,7 +191,7 @@
       if (!cb) return;
       state.checks[cb.dataset.key] = cb.checked;
       delete state.auto[cb.dataset.key];
-      save(); render(); markTerminal();
+      save(); render(); markTerminal(); window.__cor3.emit("jobs");
     });
     return true;
   }
@@ -579,6 +579,12 @@
   function doneCount(job, items) {
     return items.filter((it) => state.checks[`${job.id}|${it.key}`]).length;
   }
+  // Nothing left to do: ready to hand in, or every step on its list ticked.
+  function allDone(job) {
+    if (job.canComplete) return true;
+    const items = conditionItems(job);
+    return items.length > 0 && doneCount(job, items) === items.length;
+  }
   function tick(key) {
     if (state.checks[key]) return false;
     state.checks[key] = true;
@@ -786,7 +792,8 @@
   // ---------- market and job servers on the network map ----------
   // Every server on the map has four corner brackets around its icon. We
   // colour them: purple for a server with a market, yellow for a server one
-  // of your active jobs needs, and top purple / bottom yellow when it's both.
+  // of your active jobs still needs, and top purple / bottom yellow when it's
+  // both. A job that's done, or has every step ticked, drops its yellow.
   // Hovering the icon says which market (and when its jobs reset) and which
   // job. Only colours and a tooltip are added; the game's layout stays as is.
   const PURPLE = "#a58bff", YELLOW = "#ffc800";
@@ -840,7 +847,7 @@
     // Servers your active jobs still need, and which jobs.
     const jobsOn = new Map();
     if (onMap) for (const j of Object.values(state.jobs)) {
-      if (j.status !== "TAKEN" || j.canComplete) continue;
+      if (j.status !== "TAKEN" || allDone(j)) continue;
       for (const rs of j.relatedServers || []) {
         const key = rs.serverIp || net.find(rs)?.serverIp || rs.serverName;
         if (key) jobsOn.set(key, [...(jobsOn.get(key) || []), j.name || String(j.id)]);
@@ -909,6 +916,8 @@
   window.__cor3.onDom(annotateJobCards, 250);
   window.__cor3.onDom(markTerminal, 300);
   window.__cor3.onDom(markMap, 400);
+  // Ticking a step or finishing a job changes no game page, so redraw now.
+  window.__cor3.on("jobs", markMap);
   document.addEventListener("DOMContentLoaded", render);
   if (document.readyState !== "loading") render();
 })();
