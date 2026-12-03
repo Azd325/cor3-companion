@@ -21,6 +21,7 @@ function loadPage(files, extra = {}) {
     querySelectorAll: () => [],
     getElementById: () => null,
     createTreeWalker: () => ({ nextNode: () => null }),
+    ...extra.document,
   };
   const window = {
     addEventListener: noop,

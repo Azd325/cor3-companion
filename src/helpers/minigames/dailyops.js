@@ -226,7 +226,7 @@
   // The minigame switch (minigames.js) runs this while a puzzle is on screen.
   window.__cor3DailyOps = { checkLine, decodeSignal };
   window.__cor3Minigames?.add({
-    open: () => !!document.querySelector(".log-entries, .pulse-timeline"),
+    open: () => !!document.querySelector(".log-entries, .pulse-timeline, .analysis-container .error-analysis-block"),
     tick() { logStep(); signalStep(); flush(); },
     clear,
   });
