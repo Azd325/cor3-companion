@@ -10,6 +10,8 @@ and uses it as the release notes. Leave out headings that have nothing under the
 
 ## Unreleased
 
+## 1.5.0 (2026-12-03)
+
 ### New
 
 - **Notify on reset.** A browser notification when a market you've opened gets new jobs
