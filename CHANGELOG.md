@@ -25,6 +25,8 @@ and uses it as the release notes. Leave out headings that have nothing under the
 
 ### Fixed
 
+- **Yellow map corners go away when a job is done.** Once a job is ready to hand in, or you've ticked every step
+  on its list, its servers on the network map lose their yellow corners.
 - **ICE WALL Break shows every full match in green.** When two spots both match all glyphs, both are now green
   with **2 MATCHES · any works** instead of yellow, so you know either one breaks the wall.
 - **No more "unreachable" when the real problem is your HACK program.** If no hacking program is installed in
