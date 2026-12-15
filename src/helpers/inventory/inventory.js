@@ -25,15 +25,21 @@
     for (const el of document.querySelectorAll(`.${PRICE_CLASS}, .${DRONE_CLASS}, .${SUM_CLASS}`)) el.remove();
     for (const el of document.querySelectorAll(`[${TOP_ATTR}]`)) { el.style.outline = ""; el.removeAttribute(TOP_ATTR); }
   }
+  // Each switch writes only its own field into the stored record, so another
+  // tab's change to the other switch isn't undone.
+  function remember(field, on) {
+    state[field] = on;
+    save(STORE_KEY, Object.assign(load(STORE_KEY, {}), { [field]: on }));
+  }
+  function clearDrone() {
+    for (const el of document.querySelectorAll(`.${DRONE_CLASS}`)) el.remove();
+  }
   window.__cor3.helper("inventory", () => state.enabled, (on) => {
-    state.enabled = on;
-    save(STORE_KEY, state);
+    remember("enabled", on);
     if (!on) clear(); else run();
   });
-
   window.__cor3.helper("drone", () => state.drone, (on) => {
-    state.drone = on;
-    save(STORE_KEY, state);
+    remember("drone", on);
     run();
   });
 
@@ -143,6 +149,7 @@
   }
 
   function annotate() {
+    if (!state.drone) clearDrone();
     // Tiles: the outermost element per stash item, and per loot item.
     const tiles = new Map(), lootTiles = new Map();
     for (const el of document.querySelectorAll("[data-component-name]")) {

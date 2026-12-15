@@ -27,10 +27,11 @@ function tile(item) {
 const tagsOf = (el) => el.children.map((c) => c.className.replace("cor3-inv-", "") + ":" + c.textContent);
 
 function page(storage, tiles) {
+  const all = () => tiles.flatMap((t) => t.children.filter((c) => c.className === "cor3-inv-drone"));
   const created = () => ({ style: {}, className: "", textContent: "", title: "" });
   return loadPage(["src/helpers/inventory/drone.js", "src/helpers/inventory/inventory.js"], {
     storage,
-    document: { createElement: created, querySelectorAll: (sel) => (sel === "[data-component-name]" ? tiles : []) },
+    document: { createElement: created, querySelectorAll: (sel) => (sel === "[data-component-name]" ? tiles : sel === ".cor3-inv-drone" ? all() : []) },
   });
 }
 // One Water vial (744 cr) in the stash: a drone part, 3 needed.
@@ -77,17 +78,38 @@ test("the Drone parts choice is remembered and defaults to on", () => {
   first.window.__cor3Toggles.drone.set(false);
   const saved = JSON.parse(first.store.get(STORE_KEY));
   assert.equal(saved.drone, false);
-  assert.equal(saved.enabled, true);
   const reloaded = page({ [STORE_KEY]: saved }, []);
   assert.equal(reloaded.window.__cor3Toggles.drone.get(), false);
   const older = page({ [STORE_KEY]: { enabled: true } }, []);
   assert.equal(older.window.__cor3Toggles.drone.get(), true);
 });
 
-test("Drone parts is listed as an option under Inventory with no shortcut", () => {
+test("switching Drone parts off removes a tag on a tile the helper no longer matches", () => {
+  const t = tile(VIAL);
+  const { window, feed } = page({}, [t]);
+  feed(stashPacket);
+  t.__reactFiber$t.memoizedProps = { item: { id: 999 } };
+  window.__cor3Toggles.drone.set(false);
+  assert.deepEqual(tagsOf(t), ["price:744 cr"]);
+});
+
+test("each switch saves only its own field over what another tab stored", () => {
+  const a = page({}, []);
+  a.store.set(STORE_KEY, JSON.stringify({ enabled: false, drone: true }));
+  a.window.__cor3Toggles.drone.set(false);
+  assert.deepEqual(JSON.parse(a.store.get(STORE_KEY)), { enabled: false, drone: false });
+  const b = page({}, []);
+  b.store.set(STORE_KEY, JSON.stringify({ enabled: true, drone: false }));
+  b.window.__cor3Toggles.inventory.set(false);
+  assert.deepEqual(JSON.parse(b.store.get(STORE_KEY)), { enabled: false, drone: false });
+});
+
+test("Drone parts is the row right after Inventory, an option with no shortcut", () => {
   const ctx = vm.createContext({});
   vm.runInContext(readFileSync(join(__dirname, "../src/shared/helpers-list.js"), "utf8"), ctx);
-  const h = vm.runInContext("__cor3Helpers", ctx).find((x) => x.id === "drone");
-  assert.equal(h.parent, "inventory");
-  assert.equal(h.key, undefined);
+  const list = vm.runInContext("__cor3Helpers", ctx);
+  const at = list.findIndex((x) => x.id === "inventory");
+  assert.equal(list[at + 1].id, "drone");
+  assert.equal(list[at + 1].parent, "inventory");
+  assert.equal(list[at + 1].key, undefined);
 });
