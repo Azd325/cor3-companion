@@ -156,7 +156,7 @@
       if (el.closest(`.${SUM_CLASS}`)) continue;
       const it = itemOf(el);
       const map = it ? tiles : lootTiles;
-      const x = it || lootOf(el);
+      const x = it || (state.drone && lootOf(el));
       if (!x) continue;
       const had = map.get(x);
       if (!had || el.contains(had)) map.set(x, el);
@@ -164,14 +164,14 @@
     // A stash tile can sit inside the loot window's tile only by accident; stash wins.
     for (const [x, el] of lootTiles) if ([...tiles.values()].some((t) => t === el || t.contains(el) || el.contains(t))) lootTiles.delete(x);
 
-    const have = haves();
+    const have = state.drone ? haves() : null;
     // Stash: the first copies (in stash order) up to the need are kept, the rest are spare.
     const left = new Map();
-    if (stash) for (const it of stash.items.values()) {
+    if (stash && state.drone) for (const it of stash.items.values()) {
       const el = tiles.get(it);
       const p = drone.part(it.name);
       if (!el) continue;
-      if (!p || !state.drone) { droneTag(el, null); continue; }
+      if (!p) { droneTag(el, null); continue; }
       const k = drone.key(it.name);
       const l = left.has(k) ? left.get(k) : p.need;
       droneTag(el, droneMark(p, qty(it), l, have.get(k) || 0, "sell"));
@@ -180,10 +180,9 @@
     // Loot: what's still needed after what the stash already holds, shared
     // over the loot tiles in the container's order.
     const lootLeft = new Map();
-    for (const it of loot) {
+    if (state.drone) for (const it of loot) {
       const el = lootTiles.get(it);
       if (!el) continue;
-      if (!state.drone) { droneTag(el, null); continue; }
       const p = drone.part(it.name), k = drone.key(it.name);
       const l = lootLeft.has(k) ? lootLeft.get(k) : p.need - (have.get(k) || 0);
       droneTag(el, droneMark(p, qty(it), l, have.get(k) || 0, "spare"));
