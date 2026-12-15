@@ -93,6 +93,22 @@ test("switching Drone parts off removes a tag on a tile the helper no longer mat
   assert.deepEqual(tagsOf(t), ["price:744 cr"]);
 });
 
+test("a rare drone part keeps its rarity border and the stash value line with Drone parts off", () => {
+  const rare = { ...VIAL, tier: "rare" };
+  const packet = { data: { items: [rare], maxCapacity: 10, currentUsage: 1 } };
+  const shown = (storage) => {
+    const t = tile(rare);
+    const wrap = { sum: null, querySelector: () => wrap.sum, insertBefore: (n) => { wrap.sum = n; } };
+    const grid = { parentElement: wrap, contains: (x) => x === t };
+    t.parentElement = grid;
+    page(storage, [t]).feed(packet);
+    return { outline: t.style.outline, mark: t.attrs.get("data-cor3-inv-top"), sum: wrap.sum && wrap.sum.textContent };
+  };
+  const on = shown({}), off = shown({ [STORE_KEY]: { drone: false } });
+  assert.deepEqual(on, { outline: "2px solid #4da3ff", mark: "#4da3ff", sum: "Stash value 744 cr \u00b7 1/10 slots" });
+  assert.deepEqual(off, on);
+});
+
 test("each switch saves only its own field over what another tab stored", () => {
   const a = page({}, []);
   a.store.set(STORE_KEY, JSON.stringify({ enabled: false, drone: true }));
