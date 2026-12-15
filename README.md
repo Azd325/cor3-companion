@@ -177,6 +177,10 @@ counting on from what's already in your stash: have 2 of 3 milk and the next one
 the drone stages and how many you need. The list of parts comes from the community guide, since the game doesn't
 send it; every option of a stage counts, so you may need fewer if you pay credits or pick another option.
 
+Built your drone already? Switch off **Drone parts** (under Inventory, in the toolbar menu or the top bar's Helpers
+menu) and all the tags go, in the stash and on loot; prices and rarity borders stay. It's on by default and your
+choice is remembered.
+
 ## Top bar
 
 A thin strip at the top of the game that only shows what needs you: **Jobs 2 · 1 READY · next 42m**, a

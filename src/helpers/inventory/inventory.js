@@ -5,7 +5,8 @@
 // spare you can sell once you have enough. Expedition loot gets the same tag.
 // Uses the stash data the game sends when you open the inventory, and the loot
 // list it sends when you open an expedition's container (through the websocket
-// hook in shared/socket.js). Alt+I or the toolbar menu toggles it.
+// hook in shared/socket.js). Alt+I or the toolbar menu toggles it; its Drone parts
+// option hides the drone tags (price and rarity border stay).
 // Reads only; never sends anything.
 (() => {
   "use strict";
@@ -19,7 +20,7 @@
 
   // ---------- on/off ----------
   const STORE_KEY = "cor3-inventory-helper";
-  const state = load(STORE_KEY, { enabled: true });
+  const state = load(STORE_KEY, { enabled: true, drone: true });
   function clear() {
     for (const el of document.querySelectorAll(`.${PRICE_CLASS}, .${DRONE_CLASS}, .${SUM_CLASS}`)) el.remove();
     for (const el of document.querySelectorAll(`[${TOP_ATTR}]`)) { el.style.outline = ""; el.removeAttribute(TOP_ATTR); }
@@ -28,6 +29,12 @@
     state.enabled = on;
     save(STORE_KEY, state);
     if (!on) clear(); else run();
+  });
+
+  window.__cor3.helper("drone", () => state.drone, (on) => {
+    state.drone = on;
+    save(STORE_KEY, state);
+    run();
   });
 
   // ---------- stash data ----------
@@ -128,7 +135,8 @@
     const sum = keep === q ? `This is ${n} of ${p.need}: keep it.`
       : keep > 0 ? `Keep ${keep} (up to ${n} of ${p.need}), the other ${q - keep} ${spareWord === "sell" ? "can be sold" : "are spare"}.`
       : spareWord === "sell" ? `You have all ${p.need}, so this one can be sold.` : `You already have all ${p.need}.`;
-    const title = `Drone: ${drone.detail(p)}\n${sum}\nA stage can also be paid with another option or credits.`;
+    const title = `Drone: ${drone.detail(p)}\n${sum}\nA stage can also be paid with another option or credits.\n` +
+      "Drone built? Switch off Drone parts under Inventory in the Helpers menu.";
     if (keep === q) return { text: `${n}/${p.need}`, color: GREEN, title };
     if (keep > 0) return { text: `${n}/${p.need} +${q - keep}`, color: "#ffc966", title };
     return { text: spareWord === "sell" ? "SELL" : "SPARE", color: GREY, title };
@@ -156,7 +164,7 @@
       const el = tiles.get(it);
       const p = drone.part(it.name);
       if (!el) continue;
-      if (!p) { droneTag(el, null); continue; }
+      if (!p || !state.drone) { droneTag(el, null); continue; }
       const k = drone.key(it.name);
       const l = left.has(k) ? left.get(k) : p.need;
       droneTag(el, droneMark(p, qty(it), l, have.get(k) || 0, "sell"));
@@ -168,6 +176,7 @@
     for (const it of loot) {
       const el = lootTiles.get(it);
       if (!el) continue;
+      if (!state.drone) { droneTag(el, null); continue; }
       const p = drone.part(it.name), k = drone.key(it.name);
       const l = lootLeft.has(k) ? lootLeft.get(k) : p.need - (have.get(k) || 0);
       droneTag(el, droneMark(p, qty(it), l, have.get(k) || 0, "spare"));

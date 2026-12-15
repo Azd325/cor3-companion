@@ -36,6 +36,7 @@ function loadPage(files, extra = {}) {
     setInterval: () => 0, clearInterval: noop, requestAnimationFrame: noop,
     MutationObserver: class { observe() {} },
     NodeFilter: { SHOW_TEXT: 4 },
+    getComputedStyle: () => ({ position: "static" }),
     localStorage: {
       getItem: (k) => (store.has(k) ? store.get(k) : null),
       setItem: (k, v) => store.set(k, String(v)),

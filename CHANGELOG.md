@@ -10,6 +10,12 @@ and uses it as the release notes. Leave out headings that have nothing under the
 
 ## Unreleased
 
+### New
+
+- **Drone parts switch.** Once your drone is built, switch off **Drone parts** under Inventory (extension icon or
+  the top bar's Helpers menu) to hide the keep and sell tags on drone parts in your stash and in expedition loot.
+  Prices and rarity borders stay. It is on by default and remembered.
+
 ## 1.5.1 (2026-12-05)
 
 ### Fixed

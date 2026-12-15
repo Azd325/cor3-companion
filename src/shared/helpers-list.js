@@ -17,6 +17,8 @@ globalThis.__cor3Helpers = [
     desc: "Exact risk and rewards on choices, and mercenary odds." },
   { id: "inventory", name: "Inventory", key: "I", net: true,
     desc: "Sell price and rarity border on every item; drone parts marked keep or sell." },
+  { id: "drone", name: "Drone parts", parent: "inventory",
+    desc: "Keep or sell tags on drone parts. Switch off once your drone is built." },
   { id: "lighter", name: "Lite mode", key: "V",
     desc: "Turns off heavy effects (moving backgrounds, blur, endless animations). For slower computers or no hardware acceleration." },
   { id: "topbar", name: "Top bar", key: "B",

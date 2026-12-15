@@ -1,0 +1,93 @@
+const { test } = require("node:test");
+const assert = require("node:assert/strict");
+const { readFileSync } = require("node:fs");
+const { join } = require("node:path");
+const vm = require("node:vm");
+const { loadPage } = require("./page.js");
+
+const STORE_KEY = "cor3-inventory-helper";
+
+// A game tile with the React props the helper reads, and the few DOM calls it makes.
+function tile(item) {
+  const el = {
+    style: {}, children: [], parentElement: null,
+    attrs: new Map(),
+    __reactFiber$t: { memoizedProps: { item }, return: null },
+    closest: () => null,
+    contains: (x) => x === el,
+    getAttribute: (k) => el.attrs.get(k) ?? null,
+    hasAttribute: (k) => el.attrs.has(k),
+    setAttribute: (k, v) => el.attrs.set(k, v),
+    removeAttribute: (k) => el.attrs.delete(k),
+    appendChild: (c) => { c.remove = () => { el.children = el.children.filter((x) => x !== c); }; el.children.push(c); },
+    querySelector: (sel) => el.children.find((c) => "." + c.className === sel.replace(":scope > ", "")) || null,
+  };
+  return el;
+}
+const tagsOf = (el) => el.children.map((c) => c.className.replace("cor3-inv-", "") + ":" + c.textContent);
+
+function page(storage, tiles) {
+  const created = () => ({ style: {}, className: "", textContent: "", title: "" });
+  return loadPage(["src/helpers/inventory/drone.js", "src/helpers/inventory/inventory.js"], {
+    storage,
+    document: { createElement: created, querySelectorAll: (sel) => (sel === "[data-component-name]" ? tiles : []) },
+  });
+}
+// One Water vial (744 cr) in the stash: a drone part, 3 needed.
+const VIAL = { id: 1, name: "Water vial", sellPrice: 744, canSell: true, quantity: 1 };
+const stashPacket = { data: { items: [VIAL], maxCapacity: 10, currentUsage: 1 } };
+
+test("a stashed drone part gets its tag and price with Drone parts on", () => {
+  const t = tile(VIAL);
+  const { feed } = page({}, [t]);
+  feed(stashPacket);
+  assert.deepEqual(tagsOf(t).sort(), ["drone:1/3", "price:744 cr"]);
+});
+
+test("with Drone parts off a stashed drone part keeps its price but gets no tag", () => {
+  const t = tile(VIAL);
+  const { feed } = page({ [STORE_KEY]: { enabled: true, drone: false } }, [t]);
+  feed(stashPacket);
+  assert.deepEqual(tagsOf(t), ["price:744 cr"]);
+});
+
+test("switching Drone parts off removes the tags and on draws them again", () => {
+  const t = tile(VIAL);
+  const { window, feed } = page({}, [t]);
+  feed(stashPacket);
+  window.__cor3Toggles.drone.set(false);
+  assert.deepEqual(tagsOf(t), ["price:744 cr"]);
+  window.__cor3Toggles.drone.set(true);
+  assert.deepEqual(tagsOf(t).sort(), ["drone:1/3", "price:744 cr"]);
+});
+
+test("with Drone parts off, loot in an open expedition container gets no tag", () => {
+  const lootItem = { id: 2, name: "Water vial", quantity: 1 };
+  const on = tile(lootItem), off = tile(lootItem);
+  const packet = { data: { containerData: [lootItem] } };
+  page({}, [on]).feed(packet);
+  page({ [STORE_KEY]: { drone: false } }, [off]).feed(packet);
+  assert.deepEqual(tagsOf(on), ["drone:1/3"]);
+  assert.deepEqual(tagsOf(off), []);
+});
+
+test("the Drone parts choice is remembered and defaults to on", () => {
+  const first = page({}, []);
+  assert.equal(first.window.__cor3Toggles.drone.get(), true);
+  first.window.__cor3Toggles.drone.set(false);
+  const saved = JSON.parse(first.store.get(STORE_KEY));
+  assert.equal(saved.drone, false);
+  assert.equal(saved.enabled, true);
+  const reloaded = page({ [STORE_KEY]: saved }, []);
+  assert.equal(reloaded.window.__cor3Toggles.drone.get(), false);
+  const older = page({ [STORE_KEY]: { enabled: true } }, []);
+  assert.equal(older.window.__cor3Toggles.drone.get(), true);
+});
+
+test("Drone parts is listed as an option under Inventory with no shortcut", () => {
+  const ctx = vm.createContext({});
+  vm.runInContext(readFileSync(join(__dirname, "../src/shared/helpers-list.js"), "utf8"), ctx);
+  const h = vm.runInContext("__cor3Helpers", ctx).find((x) => x.id === "drone");
+  assert.equal(h.parent, "inventory");
+  assert.equal(h.key, undefined);
+});
