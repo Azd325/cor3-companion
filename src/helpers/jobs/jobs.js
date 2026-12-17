@@ -20,7 +20,7 @@
   // The market's current offers by id, for checking each job card.
   const offers = new Map();
   if (!state.auto) state.auto = {};
-  window.__cor3JobTracker = { debug, state, decryptFiles, decryptCheck, reach: (ip) => net.reach(net.servers[ip]) };
+  window.__cor3JobTracker = { debug, state, decryptFiles, decryptCheck, conditionItems: (j) => conditionItems(j), serversDone: (j) => serversDone(j), reach: (ip) => net.reach(net.servers[ip]) };
   // Kept in localStorage, so the panel and the top bar show your jobs as soon
   // as the game opens again; the game's next job list replaces them.
   const save = () => saveSoon(STORE_KEY, state);
@@ -207,13 +207,21 @@
   }
 
   // Same flattening the game uses for the job card: ips, file names, log names, files.
+  // A step that asks you to download a file and then decrypt it (DecryptDownloadedFile)
+  // becomes two steps: the download on the server, then the decrypt in your
+  // downloads, which no longer needs the server (`local`).
+  const DL_DECRYPT = (kind) => /download/i.test(kind) && /decrypt/i.test(kind);
   function conditionItems(job) {
     const out = [];
     for (const item of job.conditions?.items || []) {
       const d = item?.details || {};
       const kind = item.type || item.action || item.kind || item.conditionType || "";
       const done = item.isCompleted ?? item.completed ?? item.isDone ?? item.done ?? (item.status ? /complete|done/i.test(item.status) : undefined);
-      const push = (key, text, what) => out.push({ key, text, kind, what, done: done === true });
+      const push = (key, text, what) => {
+        if (what !== "file" || !DL_DECRYPT(kind)) return out.push({ key, text, kind, what, done: done === true });
+        out.push({ key, text, kind: "Download", what, done: done === true });
+        out.push({ key: `${key}|decrypt`, text, kind: "Decrypt", what, done: done === true, local: true });
+      };
       if (d.ips?.length) d.ips.forEach((ip) => push(ip, ip, "ip"));
       else if (d.fileNames?.length) d.fileNames.forEach((f) => push(f, f, "file"));
       else if (d.logNames?.length) d.logNames.forEach((l) => push(l, l, "log"));
@@ -583,11 +591,12 @@
   function doneCount(job, items) {
     return items.filter((it) => state.checks[`${job.id}|${it.key}`]).length;
   }
-  // Nothing left to do: ready to hand in, or every step on its list ticked.
-  function allDone(job) {
+  // Nothing left to do on the job's servers: what's left (decrypting a
+  // downloaded file) happens in your own downloads.
+  function serversDone(job) {
     if (job.canComplete) return true;
     const items = conditionItems(job);
-    return items.length > 0 && doneCount(job, items) === items.length;
+    return items.length > 0 && items.every((it) => it.local || state.checks[`${job.id}|${it.key}`]);
   }
   function tick(key) {
     if (state.checks[key]) return false;
@@ -689,19 +698,22 @@
   let hintHost = null, hintBox = null, lastHint = "";
 
   function clearMarks(keep) {
-    for (const el of document.querySelectorAll("[data-cor3-jt]")) if (!keep.has(el)) {
+    for (const el of document.querySelectorAll("[data-cor3-jt]:not([data-cor3-jt-tile])")) if (!keep.has(el)) {
       el.removeAttribute("data-cor3-jt"); el.removeAttribute("data-cor3-jt-tag"); el.removeAttribute("data-cor3-jt-key");
       if (el.dataset.cor3JtTitle != null) { el.title = el.dataset.cor3JtTitle; delete el.dataset.cor3JtTitle; }
     }
   }
 
+  function markStyle() {
+    if (document.getElementById(T_STYLE_ID)) return;
+    const st = document.createElement("style");
+    st.id = T_STYLE_ID; st.textContent = T_CSS;
+    (document.head || document.documentElement).appendChild(st);
+  }
+
   function markTerminal() {
     if (!document.body) return;
-    if (!document.getElementById(T_STYLE_ID)) {
-      const st = document.createElement("style");
-      st.id = T_STYLE_ID; st.textContent = T_CSS;
-      (document.head || document.documentElement).appendChild(st);
-    }
+    markStyle();
     const term = Object.keys(state.jobs).length ? findTerminal() : null;
     const marked = new Set(), dots = new Set(), adds = [];
     let changed = false;
@@ -715,7 +727,7 @@
         for (const it of conditionItems(job)) {
           const key = `${job.id}|${it.key}`;
           if (it.done && tick(key)) changed = true;
-          if (!it.text || !TAB_FOR[it.what]) continue;
+          if (!it.text || !TAB_FOR[it.what] || it.local) continue;
           const act = actionOf(it.kind);
           // Download and decrypt jobs may name another extension than the server's file.
           const anyExt = it.what === "file" && /download|decrypt/i.test(it.kind);
@@ -797,6 +809,87 @@
     hintBox.style.right = `${Math.max(8, Math.round(window.innerWidth - r.right))}px`;
   }
 
+  // ---------- files to decrypt in your Downloads ----------
+  // Once a job's file is downloaded, the decrypt step happens on your own
+  // desktop: the Downloads folder icon and the file inside it get the same
+  // yellow outline as a job row in a terminal. Seeing the file there also
+  // ticks its download step, in case the download click wasn't caught.
+  // The icon tile around a name: the nearest ancestor holding a picture
+  // (svg/img of icon size) and no other text or buttons.
+  function tileOf(label) {
+    const text = norm(label.textContent);
+    let el = label;
+    for (let i = 0; el && i < 3; i++) {
+      el = el.parentElement;
+      if (!el || norm(el.textContent) !== text || el.querySelector("button")) return null;
+      const pic = [...el.querySelectorAll("svg, img")].find((p) => p.getBoundingClientRect().height >= 24);
+      if (pic) return el;
+    }
+    return null;
+  }
+  // Icon tiles whose name is one of `names` (or that name with any extension).
+  function findTiles(names) {
+    const out = new Map();
+    const ok = names.filter((n) => n && !/['"]/.test(n));
+    if (!ok.length || !document.body) return out;
+    const test = ok.map((n) => `normalize-space()='${n}' or starts-with(normalize-space(), '${baseName(n)}.')`).join(" or ");
+    const found = document.evaluate(`//body//text()[${test}]`, document, null, XPathResult.ORDERED_NODE_SNAPSHOT_TYPE, null);
+    for (let i = 0; i < found.snapshotLength; i++) {
+      const label = found.snapshotItem(i).parentElement;
+      if (!label || label.closest('[id^="cor3-"]') || !label.getClientRects().length) continue;
+      const tile = tileOf(label);
+      const name = norm(label.textContent);
+      const hit = ok.find((n) => n === name || baseName(n) === baseName(name));
+      if (tile && hit) out.set(tile, hit);
+    }
+    return out;
+  }
+
+  function markDownloads() {
+    const keep = new Set();
+    let changed = false;
+    // Files still to decrypt, and whether their download is done.
+    const todo = [];
+    for (const job of Object.values(state.jobs)) {
+      if (job.status !== "TAKEN" || job.canComplete) continue;
+      const items = conditionItems(job);
+      for (const it of items) {
+        if (!it.local || state.checks[`${job.id}|${it.key}`]) continue;
+        const dl = items.find((x) => !x.local && x.text === it.text && x.what === "file");
+        todo.push({ job, it, dlKey: dl && `${job.id}|${dl.key}` });
+      }
+    }
+    if (todo.length) {
+      markStyle();
+      const files = findTiles(todo.map((t) => t.it.text));
+      for (const [tile, name] of files) {
+        const t = todo.find((x) => x.it.text === name);
+        if (t.dlKey && tick(t.dlKey)) changed = true;
+        keep.add(tile);
+        setMark(tile, "job", "JOB · DECRYPT", `${name}\nJob "${t.job.name || t.job.id}": decrypt this file`);
+      }
+      // The Downloads folder, while a downloaded file waits to be decrypted.
+      const waiting = todo.filter((t) => !t.dlKey || state.checks[t.dlKey]);
+      if (waiting.length) for (const [tile] of findTiles(["Downloads"])) {
+        if (files.has(tile)) continue;
+        keep.add(tile);
+        setMark(tile, "job", "JOB", `Decrypt ${waiting.map((t) => t.it.text).join(", ")} in here`);
+      }
+    }
+    for (const el of document.querySelectorAll("[data-cor3-jt-tile]")) if (!keep.has(el)) {
+      el.removeAttribute("data-cor3-jt"); el.removeAttribute("data-cor3-jt-tag"); el.removeAttribute("data-cor3-jt-tile");
+      if (el.dataset.cor3JtTitle != null) { el.title = el.dataset.cor3JtTitle; delete el.dataset.cor3JtTitle; }
+    }
+    if (changed) { save(); render(); window.__cor3.emit("jobs"); }
+  }
+  function setMark(el, act, tag, tip) {
+    if (!el.hasAttribute("data-cor3-jt-tile")) el.setAttribute("data-cor3-jt-tile", "");
+    if (el.getAttribute("data-cor3-jt") !== act) el.setAttribute("data-cor3-jt", act);
+    if (el.getAttribute("data-cor3-jt-tag") !== tag) el.setAttribute("data-cor3-jt-tag", tag);
+    if (el.dataset.cor3JtTitle == null) el.dataset.cor3JtTitle = el.title || "";
+    if (el.title !== tip) el.title = tip;
+  }
+
   // ---------- market and job servers on the network map ----------
   // Every server on the map has four corner brackets around its icon. We
   // colour them: purple for a server with a market, yellow for a server one
@@ -855,7 +948,7 @@
     // Servers your active jobs still need, and which jobs.
     const jobsOn = new Map();
     if (onMap) for (const j of Object.values(state.jobs)) {
-      if (j.status !== "TAKEN" || allDone(j)) continue;
+      if (j.status !== "TAKEN" || serversDone(j)) continue;
       for (const rs of j.relatedServers || []) {
         const key = rs.serverIp || net.find(rs)?.serverIp || rs.serverName;
         if (key) jobsOn.set(key, [...(jobsOn.get(key) || []), j.name || String(j.id)]);
@@ -923,9 +1016,10 @@
   }, "job tracker");
   window.__cor3.onDom(annotateJobCards, 250);
   window.__cor3.onDom(markTerminal, 300);
+  window.__cor3.onDom(markDownloads, 300);
   window.__cor3.onDom(markMap, 400);
   // Ticking a step or finishing a job changes no game page, so redraw now.
-  window.__cor3.on("jobs", markMap);
+  window.__cor3.on("jobs", () => { markMap(); markDownloads(); });
   document.addEventListener("DOMContentLoaded", render);
   if (document.readyState !== "loading") render();
 })();
