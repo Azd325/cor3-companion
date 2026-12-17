@@ -82,6 +82,9 @@ the tabs with a **copy** button. Do a step and the tracker ticks it off for you 
 - **Add or upload** ticks once the new row shows up in the list.
 - **Download** ticks when you click the download button on an outlined row, since a download doesn't change the
   list. If the game refuses the download, untick it by hand.
+- **Download and decrypt** jobs get two steps: **Download** on the server, then **Decrypt** in your downloads.
+  Once the file is downloaded, the server is no longer outlined: the **Downloads** folder on your desktop and the
+  file inside it get the outline instead, until you decrypt it.
 
 Ticks marked **✓ auto** were done by the tracker; you can still tick or untick any step yourself. The job turns
 green with **READY** once the game says you can hand it in.
@@ -90,7 +93,7 @@ Open each market once and the tracker knows its job resets from then on, since e
 cycle. The panel
 lists them all, servers with a market get a **SOYUZ market** tag. On the network map, the corners around a server's icon turn
 purple when it has a market and yellow when one of your active jobs needs it. The yellow goes away once that job is
-ready to hand in or you've ticked every step on its list. Hover the icon to see when that
+ready to hand in or you've ticked every step it needs on that server. Hover the icon to see when that
 market's jobs reset and which job needs the server.
 
 On the market, every job card gets a green ✓ when you can do the job now or a red ✗ with the reason, such as a

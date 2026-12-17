@@ -56,3 +56,30 @@ test("a job's file matches the server's file whatever its extension", () => {
   const [file] = tracker.decryptFiles(decryptJob("log_6564.dat"));
   assert.equal(file.need, 20);
 });
+
+const downloadDecryptJob = (fileName) => ({
+  id: "j2",
+  status: "TAKEN",
+  relatedServers: [{ serverName: "RM7-N2L3", serverIp: "855.529.4.3" }],
+  conditions: { items: [{ type: "DecryptDownloadedFile", details: { fileNames: [fileName] } }] },
+});
+
+test("a download-and-decrypt step is two steps: download, then decrypt", () => {
+  const { tracker } = loadJobs(24);
+  const items = tracker.conditionItems(downloadDecryptJob("export_1585.txt"));
+  assert.deepEqual(JSON.parse(JSON.stringify(items.map((it) => [it.kind, it.text, !!it.local]))),
+    [["Download", "export_1585.txt", false], ["Decrypt", "export_1585.txt", true]]);
+  assert.notEqual(items[0].key, items[1].key);
+  // The DECRYPT power check still finds the file.
+  assert.equal(tracker.decryptFiles(downloadDecryptJob("export_1585.txt"))[0].name, "export_1585.txt");
+});
+
+test("once the file is downloaded, the job no longer needs its server", () => {
+  const { tracker } = loadJobs(24);
+  const job = downloadDecryptJob("export_1585.txt");
+  tracker.state.jobs[job.id] = job;
+  assert.equal(tracker.serversDone(job), false);
+  const [dl] = tracker.conditionItems(job);
+  tracker.state.checks[`${job.id}|${dl.key}`] = true;
+  assert.equal(tracker.serversDone(job), true);
+});
